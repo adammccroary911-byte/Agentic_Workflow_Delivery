@@ -1,288 +1,438 @@
 #!/usr/bin/env python3
-"""Check the Chief desk rules. No model calls. Exit 1 if any check fails."""
+"""Behaviour checks for the Chief desk. No model calls. Exit 1 if any check fails.
+
+Runs the Grok workflow against a scripted host, the artifact checker against a
+worked example and deliberate mutations, the worktree and security scripts in
+throwaway git repos, the installer, the run watcher, and the CI files.
+
+Optional tools are required when their env flag is set (CI sets them):
+REQUIRE_RHAI_SMOKE, REQUIRE_GITLEAKS, REQUIRE_ACTIONLINT.
+"""
+
+from __future__ import annotations
 
 import json
 import os
 import re
 import select
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+CHIEF = ROOT / "skills" / "chief"
 SCRIPT = ROOT / ".grok" / "workflows" / "chief.rhai"
 WATCH = ROOT / "scripts" / "agent-watch.py"
 INSTALL = ROOT / "install.sh"
+CHECK = CHIEF / "scripts" / "check_artifacts.py"
+WORKTREE = CHIEF / "scripts" / "worktree.sh"
+GATE = CHIEF / "scripts" / "security_gate.sh"
+EXAMPLE = ROOT / "examples" / "guessing-game" / "chief-run"
 AGENTS = ("chief", "ba", "architect", "engineer", "qa", "security")
-PHASES = ("Brief", "Propose", "Plan", "Shape", "Build", "Verify", "Rework", "Release")
-DOCS = [
-    ROOT / "README.md",
-    ROOT / "AGENTS.md",
-    ROOT / "skills" / "chief" / "SKILL.md",
-    ROOT / "skills" / "chief" / "references" / "contract.md",
-    ROOT / "skills" / "ba" / "SKILL.md",
-    ROOT / "skills" / "architect" / "SKILL.md",
-    ROOT / "skills" / "engineer" / "SKILL.md",
-    ROOT / "skills" / "qa" / "SKILL.md",
-    ROOT / "skills" / "security" / "SKILL.md",
-]
+TEMPLATES = ("job", "brief", "plan", "shape", "handoff", "pr", "qa", "security", "release-notes", "report")
 
-failures = []
+failures: list[str] = []
+skips: list[str] = []
 
 
-def check(name, ok, detail=""):
+def check(name: str, ok: bool, detail: str = "") -> None:
     if ok:
         print("pass " + name)
         return
-    print("fail " + name + ((" " + detail) if detail else ""))
+    print("fail " + name + ((": " + detail.strip()[:300]) if detail else ""))
     failures.append(name)
 
 
-def read(path):
-    return path.read_text(encoding="utf-8")
+def skip(name: str, flag: str) -> None:
+    if os.environ.get(flag):
+        check(name, False, flag + " is set but the tool is missing")
+    else:
+        print("skip " + name)
+        skips.append(name)
 
 
-def main():
-    script = read(SCRIPT)
-    docs = "\n".join(read(path) for path in DOCS)
-
-    check(
-        "orders name the agent and the task",
-        "You are the " in script and "agent. The Chief gave you this " in script,
-    )
-    check(
-        "orders forbid skill, home, and other-agent reads",
-        "Do not read skill folders, the home folder, or another agent's notes." in script,
-    )
-    check(
-        "docs do not call the helpers seats",
-        re.search(r"\bseats?\b", docs, re.I) is None,
-    )
-    check("stop 1 is the proposal", "1. Proposal. Resume to approve it." in script)
-    check("stop 2 is the work list", "2. Work list. Resume to let the Engineers build" in script)
-    check("stop 3 is the release", "3. Release. QA and Security signed" in script)
-    check(
-        "a missing commit gets one correction",
-        "The commit packet is missing. One correction to the same engineer." in script
-        and "resume_from: prior" in script,
-    )
-    check(
-        "QA does not start without a commit",
-        'w.sha != ""' in script and "QA will not start for it." in script,
-    )
-    for label, limit in (
-        ('report_seat("BA", ba, 360)', "brief 6 minutes"),
-        ('report_seat("Plan", plan, 240)', "plan 4 minutes"),
-        ('report_panel("Architect", shape_results, 360)', "architect 6 minutes"),
-        ('report_panel("Engineer", build_results, 900)', "engineer 15 minutes"),
-        ('report_panel("Verify", verify_results, 720)', "QA and Security 12 minutes"),
-        ('report_seat("Merge "', "merge 4 minutes"),
-    ):
-        check("limit " + limit, label in script)
-    for cap in ("tool_cap(8)", "tool_cap(12)", "tool_cap(15)", "tool_cap(20)", "tool_cap(25)", "tool_cap(40)"):
-        check("tool cap " + cap, cap in script)
-    check(
-        "docs do not tell the agent to wait two minutes",
-        "every 2 minutes" not in docs and "every two minutes" not in docs,
-    )
-
-    check_agents()
-    check_workflow(script)
-    check_install()
-    check_chief_instructions(script)
-    check_push_runs_harness()
-    watch_progress_and_stall()
-
-    if failures:
-        print(str(len(failures)) + " failed")
-        return 1
-    print("all checks passed")
-    return 0
+def run(cmd, cwd=None, env=None, timeout=60):
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
 
 
-def frontmatter(text):
+def git(repo, *args):
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+    return run(["git", *args], cwd=repo, env=env)
+
+
+def frontmatter(text: str) -> str:
     if not text.startswith("---\n"):
         return ""
     end = text.find("\n---\n", 4)
-    if end < 0:
-        return ""
-    return text[4:end]
+    return text[4:end] if end > 0 else ""
 
 
-def check_agents():
+# ---------------------------------------------------------------- skills and docs
+
+def check_skills() -> None:
     for name in AGENTS:
         path = ROOT / "skills" / name / "SKILL.md"
-        check("agent " + name + " has a skill file", path.is_file())
         if not path.is_file():
+            check("agent " + name + " has a skill file", False)
             continue
-        text = read(path)
+        text = path.read_text(encoding="utf-8")
         meta = frontmatter(text)
         check("agent " + name + " names itself", re.search(r"^name:\s*" + name + r"\s*$", meta, re.M) is not None)
-        description = re.search(r"^description:\s*(>\s*)?(.+)", meta, re.M | re.S)
-        check(
-            "agent " + name + " has a description",
-            description is not None and len(description.group(2).strip()) > 20,
-        )
-        check("agent " + name + " has instructions", len(text.split("---", 2)[-1].strip()) > 80)
-    chief = read(ROOT / "skills" / "chief" / "SKILL.md")
-    for name in AGENTS:
-        if name == "chief":
-            continue
-        check("Chief skill names the " + name + " agent", name in chief.lower() or name.capitalize() in chief or name.upper() in chief)
+        desc = re.search(r"^description:\s*(>\s*)?(.+)", meta, re.M | re.S)
+        check("agent " + name + " has a description", desc is not None and len(desc.group(2).strip()) > 20)
+        if name in ("ba", "architect", "engineer", "qa", "security"):
+            check("agent " + name + " has a definition of done or self-verify",
+                  "## Definition of done" in text or "## Self-verify" in text)
+            check("agent " + name + " runs the checker", "check_artifacts.py" in text or "security_gate.sh" in text)
+    chief = (CHIEF / "SKILL.md").read_text(encoding="utf-8")
+    for name in AGENTS[1:]:
+        check("Chief skill names the " + name + " agent", name in chief.lower())
+    for rel in ("references/contract.md", "references/stages.md", "references/fan-out.md",
+                "scripts/check_artifacts.py", "scripts/worktree.sh", "scripts/security_gate.sh"):
+        check("Chief ships " + rel, (CHIEF / rel).is_file())
+    for name in TEMPLATES:
+        check("template " + name, (CHIEF / "templates" / (name + ".md")).is_file())
 
 
-def check_workflow(script):
-    check("workflow file is in place", SCRIPT.is_file() and script.startswith("let meta = #{"))
-    check("workflow name is chief", 'name: "chief"' in script)
-    for phase in PHASES:
-        check("workflow phase " + phase, 'title: "' + phase + '"' in script)
-    check("workflow orders each agent", all('seat == "' + name + '"' in script for name in AGENTS))
-    check("workflow has the three approval stops", script.count("await_user") >= 3)
+def markdown_files():
+    skip_dirs = {".git", "tools", ".worktrees", ".chief"}
+    for path in ROOT.rglob("*.md"):
+        if not any(part in skip_dirs for part in path.relative_to(ROOT).parts):
+            yield path
 
 
-def check_install():
+def check_docs() -> None:
+    bold, seats, links = [], [], []
+    for path in markdown_files():
+        rel = str(path.relative_to(ROOT))
+        in_code = False
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("```"):
+                in_code = not in_code
+                continue
+            if in_code:
+                continue
+            if "**" in line and not line.lstrip().startswith("#"):
+                bold.append(rel)
+            if re.search(r"\bseats?\b", line, re.I):
+                seats.append(rel)
+            for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", line):
+                if not (path.parent / target).exists():
+                    links.append(rel + " -> " + target)
+    check("docs have no bold in body text", not bold, ", ".join(sorted(set(bold))))
+    check("docs do not call the agents seats", not seats, ", ".join(sorted(set(seats))))
+    check("docs links resolve", not links, ", ".join(links))
+
+
+# ---------------------------------------------------------------- workflow smoke run
+
+def rhai_smoke_binary():
+    env = os.environ.get("RHAI_SMOKE")
+    if env and Path(env).is_file():
+        return env
+    built = ROOT / "tools" / "rhai-smoke" / "target" / "release" / "rhai-smoke"
+    return str(built) if built.is_file() else None
+
+
+def check_workflow() -> None:
+    binary = rhai_smoke_binary()
+    if binary is None:
+        skip("workflow smoke run (build tools/rhai-smoke)", "REQUIRE_RHAI_SMOKE")
+        return
+    for scenario in ("parse", "canned", "live", "gitleaks-missing"):
+        out = run([binary, scenario, str(SCRIPT)], timeout=60)
+        check("workflow scenario " + scenario, out.returncode == 0 and "PASS" in out.stdout, out.stdout + out.stderr)
+
+
+# ---------------------------------------------------------------- artifact checker
+
+def checker(directory: Path, *args: str):
+    return run([sys.executable, str(CHECK), "--dir", str(directory), *args])
+
+
+MUTATIONS = [
+    # (name, file, old, new, expected fail text)
+    ("qa sha differs", "c0/qa.md", "sha: a0c1", "sha: ffff", "qa.md: sha differs"),
+    ("qa misses an AC row", "c0/qa.md", "| AC-3 | tests/test_app.py::test_letter_rejected | pass |\n", "", "AC-3 has no test row"),
+    ("qa pass with a failed row", "c0/qa.md", "test_win | pass", "test_win | fail", "verdict pass but AC-2"),
+    ("security pass without gitleaks", "c1/security.md", "gitleaks: pass", "gitleaks: missing", "needs gitleaks: pass"),
+    ("brief is happy path only", "brief.md", ["[error]", "[persist]", "[run]"], "[happy]", "every check is happy path"),
+    ("acceptance line has no arrow", "brief.md", "-> status won", "status won", "acceptance line not"),
+    ("file shared without depends_on", "plan.md", "| c1 | Containerfile | engineer | Containerfile, .dockerignore | c0 |",
+     "| c1 | Containerfile | engineer | Containerfile, app.py | - |", "app.py is in c0 and c1"),
+    ("dependency cycle", "plan.md", "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_app.py | - |",
+     "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_app.py | c2 |", "cycle"),
+    ("AC not covered by a package", "plan.md", "| AC-6 |", "| AC-1 |", "not covered: AC-6"),
+    ("handoff edits outside its package", "c1/handoff.md", "files: Containerfile, .dockerignore", "files: Containerfile, app.py", "outside the package"),
+    ("short sha in handoff", "c2/handoff.md", "sha: c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1", "sha: c2e3f4a", "not a full 40-char sha"),
+    ("self verify failed", "c0/handoff.md", "self_verify: pass", "self_verify: fail", "self_verify is not pass"),
+    ("placeholder left", "c0/pr.md", "low: new project, no callers.", "TODO", "placeholder TODO"),
+    ("release notes miss a sha", "release-notes.md", "(chief/c1 at b1d2e3f)", "(chief/c1)", "no mention of c1"),
+    ("ADR without a decision", "c0/shape.md", "`game.judge` takes a Game and the raw text and returns a verdict. It never saves. `app.py` saves only on Accepted, through `store.GameStore.put_game` and `put_guess`.\n", "", "section decision is empty"),
+]
+
+
+def check_checker() -> None:
+    out = checker(EXAMPLE, "all")
+    check("worked example passes every stage", out.returncode == 0 and "ok all" in out.stdout, out.stdout)
+    out = checker(CHIEF / "templates", "all")
+    check("unfilled templates fail on placeholders", out.returncode == 1 and "placeholder" in out.stdout)
+    out = checker(EXAMPLE, "build")
+    check("checker needs a change id for build", out.returncode == 2)
+    for name, rel, old, new, expect in MUTATIONS:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "run"
+            shutil.copytree(EXAMPLE, copy)
+            target = copy / rel
+            text = target.read_text(encoding="utf-8")
+            olds = old if isinstance(old, list) else [old]
+            if not all(o in text for o in olds):
+                check("mutation " + name + " applies", False, str(old))
+                continue
+            for o in olds:
+                text = text.replace(o, new) if isinstance(old, list) else text.replace(o, new, 1)
+            target.write_text(text, encoding="utf-8")
+            out = checker(copy, "all")
+            ok = out.returncode == 1 and (expect is None or expect in out.stdout)
+            check("checker catches: " + name, ok, out.stdout)
+
+
+# ---------------------------------------------------------------- worktree and gates
+
+def new_repo(tmp: str) -> Path:
+    repo = Path(tmp) / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    (repo / "a.txt").write_text("one\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "init")
+    return repo
+
+
+def wt(repo: Path, *args: str):
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+    return run(["sh", str(WORKTREE), *args], cwd=repo, env=env)
+
+
+def check_worktree() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = new_repo(tmp)
+        out = wt(repo, "add", "c0")
+        check("worktree add creates chief/c0", out.returncode == 0 and (repo / ".worktrees" / "c0").is_dir(), out.stderr)
+        check("worktree folder is ignored, not committed", git(repo, "status", "--porcelain").stdout.strip() == "")
+        (repo / ".worktrees" / "c0" / "b.txt").write_text("two\n")
+        git(repo / ".worktrees" / "c0", "add", ".")
+        git(repo / ".worktrees" / "c0", "commit", "-qm", "c0")
+        signed = git(repo, "rev-parse", "chief/c0").stdout.strip()
+        trunk = git(repo, "rev-parse", "HEAD").stdout.strip()
+        out = wt(repo, "merge", "c0", trunk)
+        check("merge refuses a sha that was not signed", out.returncode != 0
+              and git(repo, "rev-parse", "HEAD").stdout.strip() == trunk, out.stderr)
+        out = wt(repo, "merge", "c0", signed)
+        parents = git(repo, "rev-list", "--parents", "-n1", "HEAD").stdout.split()
+        check("merge uses --no-ff on the signed sha", out.returncode == 0 and len(parents) == 3 and signed in parents, out.stderr)
+        out = wt(repo, "prune")
+        check("prune removes a merged worktree and keeps the branch",
+              not (repo / ".worktrees" / "c0").exists() and git(repo, "rev-parse", "-q", "--verify", "chief/c0").returncode == 0,
+              out.stdout + out.stderr)
+        # conflict: two packages edit the same line
+        wt(repo, "add", "c1")
+        (repo / ".worktrees" / "c1" / "a.txt").write_text("c1\n")
+        git(repo / ".worktrees" / "c1", "commit", "-qam", "c1")
+        (repo / "a.txt").write_text("trunk\n")
+        git(repo, "commit", "-qam", "trunk edit")
+        before = git(repo, "rev-parse", "HEAD").stdout.strip()
+        out = wt(repo, "merge", "c1", git(repo, "rev-parse", "chief/c1").stdout.strip())
+        check("conflicting merge aborts and leaves trunk unchanged",
+              out.returncode != 0 and "conflict" in out.stderr
+              and git(repo, "rev-parse", "HEAD").stdout.strip() == before
+              and git(repo, "status", "--porcelain").stdout.strip() == "", out.stderr)
+        out = wt(repo, "add", "../x")
+        check("worktree rejects a bad package id", out.returncode != 0)
+
+
+def gitleaks_binary():
+    found = os.environ.get("GITLEAKS") or shutil.which("gitleaks")
+    if not found and Path("/home/box/.local/gl/gitleaks").is_file():
+        found = "/home/box/.local/gl/gitleaks"
+    return found
+
+
+def check_security_gate() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = new_repo(tmp)
+        base = git(repo, "rev-parse", "HEAD").stdout.strip()
+        env = dict(os.environ, GITLEAKS="/nonexistent/gitleaks")
+        out = run(["sh", str(GATE), base, "HEAD", str(repo)], env=env)
+        check("security gate escalates when gitleaks is missing", out.returncode == 3 and "gitleaks: missing" in out.stdout)
+        binary = gitleaks_binary()
+        if not binary:
+            skip("security gate with gitleaks", "REQUIRE_GITLEAKS")
+            return
+        env = dict(os.environ, GITLEAKS=binary)
+        (repo / "clean.py").write_text("print('hello')\n")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "clean")
+        out = run(["sh", str(GATE), base, "HEAD", str(repo)], env=env)
+        check("security gate passes a clean change", out.returncode == 0 and out.stdout.startswith("gitleaks: pass"), out.stdout)
+        # A fake key built at run time, so this file never holds one.
+        fake = "".join(["AKIA", "QZ7X", "MBW2", "R5TK", "D4HJ"])
+        secret = "".join(["wJalrXUtnFEMI", "/K7MDENG/bPxRfiCY", "EXAMPLEKEY"])
+        (repo / "settings.py").write_text("aws_access_key_id = '%s'\naws_secret_access_key = '%s'\n" % (fake, secret))
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "oops")
+        out = run(["sh", str(GATE), base, "HEAD", str(repo)], env=env)
+        check("security gate fails a change with a key", out.returncode == 1 and out.stdout.startswith("gitleaks: fail")
+              and "settings.py" in out.stdout, out.stdout)
+        check("security gate never prints the secret", fake not in out.stdout and secret not in out.stdout)
+
+
+# ---------------------------------------------------------------- install
+
+def check_install() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp) / "home"
         real = home / ".grok" / "skills" / "ba"
         real.mkdir(parents=True)
         (real / "keep.txt").write_text("real", encoding="utf-8")
-        env = os.environ.copy()
-        env["HOME"] = str(home)
-        bad = subprocess.run(
-            ["sh", str(INSTALL), "nope"],
-            cwd=str(ROOT),
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        check("install rejects an unknown name", bad.returncode != 0, bad.stderr.strip())
-        good = subprocess.run(
-            ["sh", str(INSTALL), "grok"],
-            cwd=str(ROOT),
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        check("install grok exits 0", good.returncode == 0, good.stderr.strip())
-        check(
-            "install does not replace a real directory",
-            (real / "keep.txt").is_file() and not real.is_symlink(),
-        )
+        env = dict(os.environ, HOME=str(home))
+        bad = run(["sh", str(INSTALL), "nope"], cwd=ROOT, env=env)
+        check("install rejects an unknown name", bad.returncode != 0)
+        good = run(["sh", str(INSTALL), "grok"], cwd=ROOT, env=env)
+        check("install grok exits 0", good.returncode == 0, good.stderr)
+        check("install does not replace a real directory", (real / "keep.txt").is_file() and not real.is_symlink())
         for name in AGENTS:
-            link = home / ".grok" / "skills" / name
             if name == "ba":
                 continue
-            check(
-                "install links the " + name + " agent",
-                link.is_symlink() and link.resolve() == (ROOT / "skills" / name).resolve(),
-                str(link),
-            )
+            link = home / ".grok" / "skills" / name
+            check("install links the " + name + " agent",
+                  link.is_symlink() and link.resolve() == (ROOT / "skills" / name).resolve())
         copied = home / ".grok" / "workflows" / "chief.rhai"
-        check(
-            "install copies the workflow",
-            copied.is_file() and copied.read_text(encoding="utf-8") == read(SCRIPT),
-        )
+        check("install copies the workflow", copied.is_file() and copied.read_text() == SCRIPT.read_text())
+        check("installed Chief can reach its checker", (home / ".grok" / "skills" / "chief" / "scripts" / "check_artifacts.py").is_file())
 
 
-def check_chief_instructions(script):
-    chief = read(ROOT / "skills" / "chief" / "SKILL.md")
-    contract = read(ROOT / "skills" / "chief" / "references" / "contract.md")
-    check("Chief reads a finished result immediately", "Read the run status first." in chief)
-    check("Chief does not sleep for a fixed period", "Do not sleep for a fixed period" in chief)
-    check("Chief tells the watcher which file to read", "scripts/agent-watch.py" in chief)
-    check("Chief order names the task", "The Chief gave you this " in script)
-    check("contract says the Chief writes the order", "The Chief writes the order for each agent." in contract)
-    for name in AGENTS:
-        check(
-            "Chief order includes the " + name + " agent",
-            'seat == "' + name + '"' in script,
-        )
+# ---------------------------------------------------------------- run watcher
 
-
-def check_push_runs_harness():
-    workflow = ROOT / ".github" / "workflows" / "test-harness.yml"
-    check("push workflow file is in place", workflow.is_file())
-    if not workflow.is_file():
-        return
-    text = read(workflow)
-    check("push event runs the harness", "push:" in text and "python3 test_harness.py" in text)
-    check("pull request into main runs the harness", "pull_request:" in text and "main" in text)
-
-
-def write_run(root, phase, agent_id, quiet_s):
+def write_run(root: Path, phase: str, quiet_s: int, status: str = "active") -> Path:
     state_path = root / "session" / "workflows" / "wf" / "state.json"
     state_path.parent.mkdir(parents=True, exist_ok=True)
-    agent_dir = root / agent_id
+    agent_dir = root / "agent-1"
     agent_dir.mkdir(parents=True, exist_ok=True)
     events = agent_dir / "events.jsonl"
     events.write_text("{}\n", encoding="utf-8")
-    os.utime(events, (time.time() - quiet_s, time.time() - quiet_s))
-    state = {
-        "state": {
-            "name": "desk-test",
-            "status": "active",
-            "current_phase": phase,
-            "agents": [
-                {"state": "running", "label": "engineer:chief/c0", "agent_id": agent_id}
-            ],
-        }
-    }
+    stamp = time.time() - quiet_s
+    os.utime(events, (stamp, stamp))
+    state = {"state": {"name": "desk-test", "status": status, "current_phase": phase,
+                       "agents": [{"state": "running", "label": "engineer:chief/c0", "agent_id": "agent-1"}]}}
     state_path.write_text(json.dumps(state), encoding="utf-8")
     return state_path
 
 
-def run_watch(state_path):
-    result = subprocess.run(
-        ["python3", str(WATCH), "--once", str(state_path)],
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    return result.stdout + result.stderr
+def read_line(proc, timeout_s: float) -> str:
+    ready, _, _ = select.select([proc.stdout], [], [], timeout_s)
+    return proc.stdout.readline() if ready else ""
 
 
-def watch_progress_and_stall():
+def check_watch() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        brief = write_run(root / "brief", "Brief", "agent-brief", 1)
-        plan = write_run(root / "plan", "Plan", "agent-plan", 1)
-        quiet = write_run(root / "quiet", "Build", "agent-quiet", 181)
-        brief_out = run_watch(brief)
-        plan_out = run_watch(plan)
-        quiet_out = run_watch(quiet)
-    check("monitor prints the brief phase", "in Brief" in brief_out, brief_out.strip())
-    check("monitor prints the plan phase", "in Plan" in plan_out, plan_out.strip())
-    check("monitor prints STALL when an agent is quiet", "STALL:" in quiet_out, quiet_out.strip())
-    watch_text = read(WATCH)
-    check("agent watch does not sleep between looks", "time.sleep" not in watch_text)
-    wake_on_change()
+        out = run([sys.executable, str(WATCH), "--once", str(write_run(root / "a", "Brief", 1))])
+        check("watcher prints the phase", "in Brief" in out.stdout, out.stdout + out.stderr)
+        out = run([sys.executable, str(WATCH), "--once", str(write_run(root / "b", "Build", 181))])
+        check("watcher prints STALL after 3 quiet minutes", "STALL:" in out.stdout, out.stdout)
+        out = run([sys.executable, str(WATCH), "--once", str(write_run(root / "c", "Build", 10))])
+        check("watcher is quiet before the limit", "STALL" not in out.stdout, out.stdout)
+        out = run([sys.executable, str(WATCH), str(write_run(root / "d", "Release", 1, "completed"))], timeout=10)
+        check("watcher exits when the run ends", out.returncode == 0 and "ended as completed" in out.stdout, out.stdout)
+        out = run([sys.executable, str(WATCH), "--once", str(root / "missing" / "state.json")])
+        check("watcher reports a missing state file", out.returncode == 1 and "not ready" in out.stdout)
+    for mode, env in (("inotify", {}), ("poll", {"AGENT_WATCH_POLL": "1"})):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = write_run(Path(tmp), "Brief", 1)
+            proc = subprocess.Popen([sys.executable, str(WATCH), "--stall", "600", str(state_path)],
+                                    stdout=subprocess.PIPE, text=True, env=dict(os.environ, **env))
+            try:
+                first = read_line(proc, 10)
+                state = json.loads(state_path.read_text())
+                state["state"]["current_phase"] = "Plan"
+                state_path.write_text(json.dumps(state))
+                second = read_line(proc, 10)
+                state["state"]["status"] = "completed"
+                state_path.write_text(json.dumps(state))
+                third = read_line(proc, 10)
+                proc.wait(timeout=10)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            check("watcher (" + mode + ") wakes on each change and exits at the end",
+                  "in Brief" in first and "in Plan" in second and "completed" in third and proc.returncode == 0,
+                  repr((first, second, third, proc.returncode)))
 
 
-def wake_on_change():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        state_path = write_run(root, "Brief", "agent-wake", 1)
-        proc = subprocess.Popen(
-            ["python3", str(WATCH), str(state_path)],
-            stdout=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            first = proc.stdout.readline()
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            state["state"]["current_phase"] = "Plan"
-            state_path.write_text(json.dumps(state), encoding="utf-8")
-            ready, _, _ = select.select([proc.stdout], [], [], 2)
-            if not ready:
-                state_path.write_text(json.dumps(state), encoding="utf-8")
-                ready, _, _ = select.select([proc.stdout], [], [], 2)
-            second = proc.stdout.readline() if ready else ""
-        finally:
-            proc.kill()
-            proc.wait(timeout=5)
-    check("agent watch prints the first phase at once", "in Brief" in first, first.strip())
-    check("agent watch wakes when the file changes", "in Plan" in second, second.strip())
+# ---------------------------------------------------------------- CI and container
+
+def check_ci() -> None:
+    try:
+        import yaml
+    except ImportError:
+        skip("CI files parse as YAML (pip install pyyaml)", "REQUIRE_ACTIONLINT")
+        yaml = None
+    flows = {name: ROOT / ".github" / "workflows" / name for name in ("feature.yml", "main.yml")}
+    for name, path in flows.items():
+        check("CI " + name + " exists", path.is_file())
+    if yaml and all(p.is_file() for p in flows.values()):
+        feature = yaml.safe_load(flows["feature.yml"].read_text())
+        main = yaml.safe_load(flows["main.yml"].read_text())
+        f_on, m_on = feature.get(True) or feature.get("on"), main.get(True) or main.get("on")
+        check("feature CI skips main and runs on PRs into main",
+              f_on["push"].get("branches-ignore") == ["main"] and f_on["pull_request"]["branches"] == ["main"])
+        check("main CI runs on pushes to main only", m_on["push"].get("branches") == ["main"] and "pull_request" not in m_on)
+        for name, flow in (("feature", feature), ("main", main)):
+            check(name + " CI token is read-only", flow.get("permissions") == {"contents": "read"})
+            text = flows[name + ".yml"].read_text()
+            check(name + " CI uses no repository secrets", "${{ secrets." not in text)
+            check(name + " CI pins actions to a full sha", all(re.search(r"@[0-9a-f]{40}", line)
+                  for line in text.splitlines() if "uses:" in line))
+            check(name + " CI runs gitleaks, the harness, and the image", all(
+                k in text for k in ("gitleaks git", "python3 test_harness.py", "podman build", "podman run")))
+            check(name + " CI never publishes", not re.search(r"podman push|docker push|registry login|docker login", text))
+        check("main CI scans the full history", "--log-opts" not in main["jobs"]["secrets"]["steps"][-1]["run"])
+    lint = shutil.which("actionlint") or (shutil.which("actionlint", path="/workspace/agentic-workflow-tools"))
+    if lint:
+        out = run([lint, *[str(p) for p in flows.values()]])
+        check("actionlint passes", out.returncode == 0, out.stdout)
+    else:
+        skip("actionlint", "REQUIRE_ACTIONLINT")
+    cf = (ROOT / "Containerfile").read_text() if (ROOT / "Containerfile").is_file() else ""
+    check("Containerfile runs the harness as a non-root user",
+          "USER desk" in cf and 'CMD ["python3", "test_harness.py"]' in cf)
+    check("Containerfile verifies the gitleaks download", "sha256sum -c" in cf)
+
+
+def main() -> int:
+    check_skills()
+    check_docs()
+    check_workflow()
+    check_checker()
+    check_worktree()
+    check_security_gate()
+    check_install()
+    check_watch()
+    check_ci()
+    if skips:
+        print(str(len(skips)) + " skipped")
+    if failures:
+        print(str(len(failures)) + " failed")
+        return 1
+    print("all checks passed")
+    return 0
 
 
 if __name__ == "__main__":
