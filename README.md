@@ -51,24 +51,30 @@ In the git repo you want changed:
 
 `goal` is required. `project` is the only directory the Engineer may edit. `max_changes` is 1 to 4. The default is 3.
 
-Grok pauses after QA and Security sign. Resume merges those branches. Stop the run to leave them unmerged. Other CLIs ask in the Chief skill before merging.
+The Chief stops three times. Resume to approve. Stop the run to reject.
+
+1. A short proposal and one flow diagram, before any plan or code.
+2. The work list, before any code.
+3. The signed commits, before a merge.
+
+Other CLIs follow the same three stops in the Chief skill. The desk does not push.
 
 ## Flow
 
 ```mermaid
 flowchart TD
-    goal[Goal arrives] --> ba[BA writes the brief]
-    ba --> chief[Chief splits it into changes]
-    chief --> arch{Crosses a boundary?}
-    arch -->|Yes| architect[Architect writes the shape]
-    arch -->|No| engineer[Engineer commits on chief/cN]
-    architect --> engineer
-    engineer --> verify[QA and Security review that SHA]
-    verify --> ok{Both signed this SHA?}
-    ok -->|No| rework[Engineer reworks once]
-    rework --> verify
-    ok -->|Yes| gate[Chief asks you to resume]
-    gate --> merge[Engineer merges that branch]
+    goal[You give a goal] --> ba[BA writes what is in and out]
+    ba --> proposal[1. Proposal and a flow diagram]
+    proposal --> you1{You approve?}
+    you1 -->|No| stop1[Desk stops]
+    you1 -->|Yes| plan[Chief lists the work]
+    plan --> you2{2. You approve the list?}
+    you2 -->|No| stop2[Desk stops]
+    you2 -->|Yes| build[Engineers build each change]
+    build --> check[QA and Security check the same commit]
+    check --> you3{3. You approve the merge?}
+    you3 -->|No| stop3[Branches stay unmerged]
+    you3 -->|Yes| merge[Desk merges. It does not push]
 ```
 
 ## Check

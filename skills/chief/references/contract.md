@@ -2,7 +2,9 @@
 
 Seats are Chief, BA, Architect, Engineer, QA, and Security.
 
-- The Chief splits the goal and releases the merge. The Chief does not edit product code.
+- The Chief explains the goal in short sentences and a flow diagram, then waits. The Chief does not plan or build until that proposal is approved.
+- The Chief shows the work list and waits again before any code.
+- The Chief waits a third time before a merge. The Chief does not edit product code.
 - The BA writes what is in scope, what is out of scope, and the acceptance checks. The BA does not edit product code.
 - The Architect writes the call shape, the types, and the owning module when a change crosses a boundary. The Architect does not edit product code.
 - The Engineer implements one change on the branch the Chief names (`chief/c0`, `chief/c1`, …), in its own worktree, commits, and reports the full SHA. The Engineer does not merge or push until the Chief releases that SHA.

@@ -24,10 +24,11 @@ Use a separate subagent for each seat when the host has one. QA and Security mus
 
 1. Write `.chief/job.md` with the goal, the project directory, and the cap.
 2. Run the BA skill. The brief lands in `.chief/brief.md`.
-3. Split the brief into at most the cap changes. One change is one Engineer and one commit. Name branches `chief/c0`, `chief/c1`, and so on. Mark `crosses_boundary` when the change crosses a function, module, or service boundary. Write `.chief/plan.md`. Leave the rest unscheduled.
-4. For each boundary change, run the Architect skill. The note lands in `.chief/cN/shape.md`. A boundary change with an empty note is not built.
-5. For each ready change, run the Engineer skill in its own worktree. The handoff lands in `.chief/cN/handoff.md` and includes the full SHA.
-6. For each SHA, run QA and Security at the same time, apart from each other. Their files are `.chief/cN/qa.md` and `.chief/cN/security.md`. Accept a verdict only when it quotes the handoff SHA and includes the command that was run.
-7. If either verdict fails, run the Engineer once more on that branch. A new SHA is required. Then run QA and Security again on the new SHA. Do not rework a second time.
-8. Show the user the signed branches and SHAs. Merge only the ones they approve. The merge agent checks `git rev-parse` and uses `git merge --no-ff`. Do not push.
-9. Write `.chief/report.md` with each branch, SHA, QA result, Security result, and whether it merged.
+3. Write `.chief/proposal.md` for someone who does not know the subject. Use short sentences. Say what the person does, what the computer does, and what is saved. Include one mermaid flow diagram. Stop and ask for approval. Do not split or build until the user approves.
+4. Split the brief into at most the cap changes. One change is one Engineer and one commit. Name branches `chief/c0`, `chief/c1`, and so on. Mark `crosses_boundary` when the change crosses a function, module, or service boundary. Write `.chief/plan.md`. Leave the rest unscheduled. Show that list in plain language and stop again. Do not write code until the user approves it.
+5. For each boundary change, run the Architect skill. The note lands in `.chief/cN/shape.md`. A boundary change with an empty note is not built.
+6. For each ready change, run the Engineer skill in its own worktree. The handoff lands in `.chief/cN/handoff.md` and includes the full SHA.
+7. For each SHA, run QA and Security at the same time, apart from each other. Their files are `.chief/cN/qa.md` and `.chief/cN/security.md`. Accept a verdict only when it quotes the handoff SHA and includes the command that was run.
+8. If either verdict fails, run the Engineer once more on that branch. A new SHA is required. Then run QA and Security again on the new SHA. Do not rework a second time.
+9. Show the user the signed branches and SHAs. Merge only the ones they approve. The merge agent checks `git rev-parse` and uses `git merge --no-ff`. Do not push.
+10. Write `.chief/report.md` with each branch, SHA, QA result, Security result, and whether it merged.

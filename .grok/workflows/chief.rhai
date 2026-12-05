@@ -1,10 +1,11 @@
 let meta = #{
     name: "chief",
-    description: "Deliver a goal through a Chief desk: BA, Architect, Engineer, QA, and Security. Merge only commits both QA and Security signed.",
-    when_to_use: "Use when a coding goal should be briefed, split, built in isolated worktrees, and released only after QA and Security sign the same commit.",
+    description: "Deliver a goal through a Chief desk. Propose in plain language with a flow diagram and wait for approval before planning, before code, and before merge.",
+    when_to_use: "Use when a coding goal should be proposed in plain language, approved, then built and released only after QA and Security sign the same commit.",
     phases: [
         #{ title: "Brief", detail: "BA writes scope and acceptance" },
-        #{ title: "Plan", detail: "Chief splits the brief into changes" },
+        #{ title: "Propose", detail: "plain explanation and a flow diagram, then wait" },
+        #{ title: "Plan", detail: "Chief splits the brief, then waits again" },
         #{ title: "Shape", detail: "Architect settles boundary changes" },
         #{ title: "Build", detail: "one Engineer per change" },
         #{ title: "Verify", detail: "QA and Security on each commit" },
@@ -59,6 +60,14 @@ let brief_schema = #{
         "in_scope": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
         "out_of_scope": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
         "acceptance": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
+    },
+};
+let proposal_schema = #{
+    "type": "object",
+    "required": ["explanation", "diagram"],
+    "properties": #{
+        "explanation": #{ "type": "string" },
+        "diagram": #{ "type": "string" },
     },
 };
 let plan_schema = #{
@@ -183,6 +192,39 @@ let brief = #{
 let brief_json = json_encode(brief);
 log("BA brief is in. Acceptance checks: " + acceptance.len().to_string());
 
+phase("Propose");
+let proposal_prompt = "You are the Chief explaining the plan to someone who does not know this subject. Do not edit product code. ";
+proposal_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
+proposal_prompt += "explanation uses short sentences. Say what the person will do, what the computer will do, and what will be saved. ";
+proposal_prompt += "If you use a technical word, say what it means in the same sentence. ";
+proposal_prompt += "diagram is a mermaid flowchart TD. Use a few boxes and plain labels. No styling. ";
+proposal_prompt += "Also write .chief/proposal.md with the explanation and a mermaid code block.";
+let proposal = agent(proposal_prompt, #{
+    label: "chief:proposal",
+    capability_mode: "read-only",
+    output_schema: proposal_schema,
+});
+let explanation = "";
+let diagram = "";
+if is_canned(proposal) {
+    explanation = "Smoke proposal. One small change, then a check.";
+    diagram = "flowchart TD\n  start[Start] --> done[Done]";
+} else {
+    if proposal == () || proposal.success != true || type_of(proposal.output) != "map" || type_of(proposal.output.explanation) != "string" || proposal.output.explanation == "" || type_of(proposal.output.diagram) != "string" || proposal.output.diagram == "" {
+        complete(#{ status: "blocked", stage: "propose", summary: "Chief did not return a plain proposal.", brief: brief });
+    }
+    explanation = proposal.output.explanation;
+    diagram = proposal.output.diagram;
+}
+if is_canned(ba) != true {
+    let proposal_gate = "1. Proposal. Resume to approve it. Stop the run to reject it.\n\n";
+    proposal_gate += explanation;
+    proposal_gate += "\n\n```mermaid\n";
+    proposal_gate += diagram;
+    proposal_gate += "\n```";
+    await_user("user", proposal_gate);
+}
+
 phase("Plan");
 let plan_prompt = seat_rules("chief") + "You are the Chief. You split work. You do not edit product code. ";
 plan_prompt += "Read the project with read_file and grep under " + project_json + " before you split. ";
@@ -253,6 +295,15 @@ if work.len() == 0 {
 }
 if dropped > 0 {
     log("Chief desk kept " + work.len().to_string() + " changes and left " + dropped.to_string() + " unscheduled.");
+}
+if is_canned(ba) != true {
+    let list_gate = "2. Work list. Resume to let the Engineers build these changes. Stop the run to reject them.\n\n";
+    let step_no = 1;
+    for w in work {
+        list_gate += step_no.to_string() + ". " + w.title + "\n";
+        step_no += 1;
+    }
+    await_user("user", list_gate);
 }
 
 phase("Shape");
@@ -496,7 +547,7 @@ for w in work {
 }
 
 if releasing.len() > 0 && is_canned(ba) != true {
-    let gate = "QA and Security signed " + releasing.len().to_string() + " change(s). Resume to merge those branches into the current branch. Stop the run to leave them unmerged. ";
+    let gate = "3. Release. QA and Security signed " + releasing.len().to_string() + " change(s). Resume to merge those branches into the current branch. Stop the run to leave them unmerged. ";
     for slot in releasing {
         gate += work[slot].branch + " at " + work[slot].sha + ". ";
     }
