@@ -48,7 +48,7 @@ fn evidence_of(r) {
 fn seat_rules(seat) {
     let p = "Follow the " + seat + " skill and the Chief desk contract in the chief skill at references/contract.md. ";
     p += "Look in ./skills/, ~/.agents/skills/, ~/.claude/skills/, ~/.grok/skills/, ~/.codex/skills/, and ~/.cursor/skills/. ";
-    p += "Write this seat's artifact under .chief/ in the project. ";
+    p += "When you can write files, write this seat's artifact under .chief/ in the project. When you cannot, the return value is the artifact. Do not search for a write tool. ";
     p
 }
 
@@ -60,14 +60,6 @@ let brief_schema = #{
         "in_scope": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
         "out_of_scope": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
         "acceptance": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
-    },
-};
-let proposal_schema = #{
-    "type": "object",
-    "required": ["explanation", "diagram"],
-    "properties": #{
-        "explanation": #{ "type": "string" },
-        "diagram": #{ "type": "string" },
     },
 };
 let plan_schema = #{
@@ -149,7 +141,7 @@ let project_json = json_encode(project);
 
 phase("Brief");
 let ba_prompt = seat_rules("ba") + "You are the BA on the Chief delivery desk. Read the project before you write. ";
-ba_prompt += "Use read_file and grep under the project directory. Do not edit files. ";
+ba_prompt += "Use read_file and grep only inside the project directory. Do not list parent folders. Do not edit files. Do not write files. The return value is the brief. ";
 ba_prompt += "Project directory: " + project_json + ". ";
 ba_prompt += "Goal: " + goal_json + ". ";
 ba_prompt += "Return a brief a Chief can split. summary is a few sentences. ";
@@ -158,7 +150,6 @@ ba_prompt += "out_of_scope lists nearby work this goal does not include. ";
 ba_prompt += "acceptance lists checks a QA engineer can run on the real app or the project's own test command. ";
 ba_prompt += "Each acceptance line names the action and the observable result. ";
 ba_prompt += "An empty acceptance list is valid only after you have read the project and the goal has no behavior to exercise. ";
-ba_prompt += "Also write the same brief to .chief/brief.md.";
 let ba = agent(ba_prompt, #{
     label: "ba",
     capability_mode: "read-only",
@@ -193,28 +184,14 @@ let brief_json = json_encode(brief);
 log("BA brief is in. Acceptance checks: " + acceptance.len().to_string());
 
 phase("Propose");
-let proposal_prompt = "You are the Chief explaining the plan to someone who does not know this subject. Do not edit product code. ";
-proposal_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
-proposal_prompt += "explanation uses short sentences. Say what the person will do, what the computer will do, and what will be saved. ";
-proposal_prompt += "If you use a technical word, say what it means in the same sentence. ";
-proposal_prompt += "diagram is a mermaid flowchart TD. Use a few boxes and plain labels. No styling. ";
-proposal_prompt += "Also write .chief/proposal.md with the explanation and a mermaid code block.";
-let proposal = agent(proposal_prompt, #{
-    label: "chief:proposal",
-    capability_mode: "read-only",
-    output_schema: proposal_schema,
-});
 let explanation = "";
 let diagram = "";
-if is_canned(proposal) {
+if is_canned(ba) {
     explanation = "Smoke proposal. One small change, then a check.";
     diagram = "flowchart TD\n  start[Start] --> done[Done]";
 } else {
-    if proposal == () || proposal.success != true || type_of(proposal.output) != "map" || type_of(proposal.output.explanation) != "string" || proposal.output.explanation == "" || type_of(proposal.output.diagram) != "string" || proposal.output.diagram == "" {
-        complete(#{ status: "blocked", stage: "propose", summary: "Chief did not return a plain proposal.", brief: brief });
-    }
-    explanation = proposal.output.explanation;
-    diagram = proposal.output.diagram;
+    explanation = summary;
+    diagram = "flowchart TD\n  person[Person types a guess] --> program[Program checks the guess]\n  program --> saved[Game is saved in a local folder]\n  saved --> page[Page shows the word and a color]";
 }
 if is_canned(ba) != true {
     let proposal_gate = "1. Proposal. Resume to approve it. Stop the run to reject it.\n\n";

@@ -11,7 +11,7 @@ You are the BA. Read `../chief/references/contract.md` and follow it.
 
 Read the project with the host's read and search tools before you write. The goal and the project directory are in `.chief/job.md` when the Chief created it. Otherwise use the user message and `.`.
 
-Write `.chief/brief.md` with these sections:
+Return the brief with these sections. When you are allowed to write files, also write `.chief/brief.md` with the same sections:
 
 - Summary
 - In scope
