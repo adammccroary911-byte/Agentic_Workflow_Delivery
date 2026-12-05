@@ -46,9 +46,26 @@ fn evidence_of(r) {
 }
 
 fn seat_rules(seat) {
-    let p = "Follow the " + seat + " skill and the Chief desk contract in the chief skill at references/contract.md. ";
-    p += "Look in ./skills/, ~/.agents/skills/, ~/.claude/skills/, ~/.grok/skills/, ~/.codex/skills/, and ~/.cursor/skills/. ";
-    p += "When you can write files, write this seat's artifact under .chief/ in the project. When you cannot, the return value is the artifact. Do not search for a write tool. ";
+    let p = "Chief order. You are the " + seat + " seat. Do this order only. ";
+    p += "Do not read skill folders, the home folder, or another seat's notes. Do not search for instructions. The rules you need are in this order. ";
+    if seat == "ba" {
+        p += "Return what is in scope, what is out of scope, and the acceptance checks. Each check is an action and a result a person can see. Do not edit product code. Do not write files. ";
+    }
+    if seat == "chief" {
+        p += "Split the work into at most the cap. Do not edit product code. Do not write files. ";
+    }
+    if seat == "architect" {
+        p += "Name the caller, the callee, the types, and the owning module. Do not edit product code. Do not write files. ";
+    }
+    if seat == "engineer" {
+        p += "Change only the project directory. Commit on the named branch. Do not merge. Do not push. ";
+    }
+    if seat == "qa" {
+        p += "You did not write the code. Run the checks on the named commit. Do not edit product source. A pass names that commit, the command, and the result. ";
+    }
+    if seat == "security" {
+        p += "You did not write the code. Read the diff of the named commit for secrets, auth, data exposure, injection, and trust boundaries. Do not edit product source. ";
+    }
     p
 }
 
@@ -194,7 +211,7 @@ let goal_json = json_encode(goal);
 let project_json = json_encode(project);
 
 phase("Brief");
-log("Progress: Brief started. BA is reading the project. Limit 6 minutes. The next line arrives when BA finishes.");
+log("Chief order: BA. Read only the project directory. Return scope and acceptance. Do not write product code. Limit 6 minutes.");
 let ba_prompt = tool_cap(8) + seat_rules("ba") + "You are the BA on the Chief delivery desk. Read the project before you write. ";
 ba_prompt += "Use read_file and grep only inside the project directory. Do not list parent folders. Do not edit files. Do not write files. The return value is the brief. ";
 ba_prompt += "Project directory: " + project_json + ". ";
@@ -259,7 +276,7 @@ if is_canned(ba) != true {
 }
 
 phase("Plan");
-log("Progress: Plan started. The Chief is splitting the work. Limit 4 minutes.");
+log("Chief order: split the brief into at most " + cap.to_string() + " changes. Do not write product code. Limit 4 minutes.");
 let plan_prompt = tool_cap(8) + seat_rules("chief") + "You are the Chief. You split work. You do not edit product code. Do not write files. The return value is the split. ";
 plan_prompt += "Read the project with read_file and grep under " + project_json + " before you split. ";
 plan_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
@@ -362,7 +379,7 @@ for w in work {
     }
 }
 if shape_jobs.len() > 0 {
-    log("Progress: Shape started. " + shape_jobs.len().to_string() + " architect note(s). Limit 6 minutes each.");
+    log("Chief order: Architect. Write the call shape for " + shape_jobs.len().to_string() + " boundary change(s). Do not write product code. Limit 6 minutes each.");
     let shape_results = parallel(shape_jobs);
     report_panel("Architect", shape_results, 360);
     let si = 0;
@@ -418,7 +435,7 @@ for w in work {
     }
 }
 if build_jobs.len() > 0 {
-    log("Progress: Build started. " + build_jobs.len().to_string() + " engineer(s). Limit 15 minutes each.");
+    log("Chief order: Engineer. Build " + build_jobs.len().to_string() + " change(s) on the named branch. Done when the commit sha and the check result are returned. Limit 15 minutes each.");
     let build_results = parallel(build_jobs);
     report_panel("Engineer", build_results, 900);
     let bi = 0;
@@ -432,8 +449,40 @@ if build_jobs.len() > 0 {
                 if br != () && br.success == true && type_of(br.output) == "map" && sha_ok(br.output.sha) {
                     work[slot].sha = br.output.sha;
                     work[slot].build_evidence = evidence_of(br);
+                    log("Chief check passed for " + work[slot].branch + ".");
                 } else {
-                    log(work[slot].branch + " produced no commit sha.");
+                    log("Chief check failed for " + work[slot].branch + ". The commit packet is missing. One correction to the same engineer.");
+                    let fix_prompt = tool_cap(20) + seat_rules("engineer");
+                    fix_prompt += "Chief check failed. Finish the same branch. ";
+                    fix_prompt += "Project directory: " + project_json + ". Branch: " + work[slot].branch + ". ";
+                    fix_prompt += "sha must be the full git rev-parse of that branch. evidence must include the check command and its result. Do not merge. Do not push.";
+                    let prior = "";
+                    if br != () && type_of(br.agent_id) == "string" { prior = br.agent_id; }
+                    let fixed = ();
+                    if prior != "" {
+                        fixed = agent(fix_prompt, #{
+                            label: "engineer:" + work[slot].branch + ":correction",
+                            capability_mode: "all",
+                            isolation_worktree: true,
+                            resume_from: prior,
+                            output_schema: build_schema,
+                        });
+                    } else {
+                        fixed = agent(fix_prompt, #{
+                            label: "engineer:" + work[slot].branch + ":correction",
+                            capability_mode: "all",
+                            isolation_worktree: true,
+                            output_schema: build_schema,
+                        });
+                    }
+                    report_seat("Engineer correction " + work[slot].branch, fixed, 900);
+                    if fixed != () && fixed.success == true && type_of(fixed.output) == "map" && sha_ok(fixed.output.sha) {
+                        work[slot].sha = fixed.output.sha;
+                        work[slot].build_evidence = evidence_of(fixed);
+                        log("Chief check passed for " + work[slot].branch + " after one correction.");
+                    } else {
+                        log("Chief check failed again for " + work[slot].branch + ". QA will not start for it.");
+                    }
                 }
             }
         }
@@ -492,7 +541,7 @@ while round < 2 {
 
     if verify_jobs.len() > 0 {
         phase("Verify");
-        log("Progress: Verify round " + (round + 1).to_string() + " started for " + (verify_jobs.len() / 2).to_string() + " change(s). Limit 12 minutes each.");
+        log("Chief order: QA and Security. Check the named commit only. A pass must quote that commit. Limit 12 minutes each.");
         let verify_results = parallel(verify_jobs);
         report_panel("Verify", verify_results, 720);
         let vi = 0;
@@ -525,7 +574,7 @@ while round < 2 {
     } else {
         if round == 0 {
             phase("Rework");
-            log("Progress: Rework started for " + open_slots.len().to_string() + " change(s). Limit 15 minutes each.");
+            log("Chief order: same Engineer, one correction. The QA or Security check failed. Return a new commit sha. Limit 15 minutes each.");
             let rework_jobs = [];
             for slot in open_slots {
                 let w = work[slot];
@@ -597,7 +646,7 @@ if releasing.len() > 0 && is_canned(ba) != true {
 if releasing.len() > 0 {
     for slot in releasing {
         let w = work[slot];
-        log("Progress: Merge started for " + w.branch + ". Limit 4 minutes.");
+        log("Chief order: merge " + w.branch + " with --no-ff only if git rev-parse matches the signed sha. Do not push. Limit 4 minutes.");
         let merge_prompt = tool_cap(8) + seat_rules("engineer") + "You are the Engineer carrying out the Chief's release. ";
         merge_prompt += "Merge branch " + w.branch + " into the current branch only if git rev-parse " + w.branch + " equals " + w.sha + ". ";
         merge_prompt += "Project directory: " + project_json + ". ";

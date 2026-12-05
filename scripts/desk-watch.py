@@ -60,7 +60,7 @@ def main():
         seat = ", ".join(running) if running else "none"
         if phase != seen_phase or status != seen_status:
             print(
-                "Progress: %s is %s in %s. Running: %s."
+                "Chief monitor: %s is %s in %s. Running: %s."
                 % (name, status, phase, seat),
                 flush=True,
             )
@@ -71,20 +71,20 @@ def main():
         elif status == "active" and now - last_beat >= HEARTBEAT_S:
             age = "no activity yet" if activity == 0 else "%ss since last activity" % int(now - activity)
             print(
-                "Progress: %s still in %s. Running: %s. %s."
+                "Chief monitor: %s still in %s. Running: %s. %s."
                 % (name, phase, seat, age),
                 flush=True,
             )
             last_beat = now
         if status == "active" and running and activity > 0 and now - activity >= STALL_S and not stall_sent:
             print(
-                "STALL: %s seat %s has not changed for %ss in %s."
+                "STALL: Chief stopped %s seat %s. No change for %ss in %s."
                 % (name, seat, int(now - activity), phase),
                 flush=True,
             )
             stall_sent = True
         if status in ("completed", "succeeded", "failed", "cancelled", "interrupted"):
-            print("Progress: %s ended as %s in %s." % (name, status, phase), flush=True)
+            print("Chief monitor: %s ended as %s in %s." % (name, status, phase), flush=True)
             return 0
         time.sleep(30)
 

@@ -74,8 +74,12 @@ flowchart TD
     you1 -->|Yes| plan[Chief lists the work]
     plan --> you2{2. You approve the list?}
     you2 -->|No| stop2[Desk stops]
-    you2 -->|Yes| build[Engineers build each change]
-    build --> check[QA and Security check the same commit]
+    you2 -->|Yes| order[Chief gives each seat a short order]
+    order --> build[That seat does only the order]
+    build --> packet{Chief accepts the packet?}
+    packet -->|No| once[Same seat gets one correction]
+    once --> packet
+    packet -->|Yes| check[QA and Security check the same commit]
     check --> you3{3. You approve the merge?}
     you3 -->|No| stop3[Branches stay unmerged]
     you3 -->|Yes| merge[Desk merges. It does not push]

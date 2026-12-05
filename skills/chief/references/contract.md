@@ -2,7 +2,9 @@
 
 Seats are Chief, BA, Architect, Engineer, QA, and Security.
 
-- The desk says when a seat starts and when it finishes, including seconds and token count. A seat that returns nothing, or runs past its limit, stops the desk until the user resumes or stops the run. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge. Each seat also has a tool-call cap and must return when it hits that cap.
+- The Chief writes the order for each seat. The order names the role, the decisions already made, the files that may change, and the result that means done. The seat does that order only. The seat does not read skill folders, the home folder, or another seat's notes.
+- When a seat returns, the Chief checks the packet before the next seat starts. An engineer packet is a commit id plus the check that was run. A failed check gets one correction to the same seat. The next seat does not start on a missing packet.
+- The Chief reports when an order starts and when it finishes, including seconds and token count. A seat that returns nothing, or runs past its limit, stops the desk until the user resumes or stops the run. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge. Each seat also has a tool-call cap and must return when it hits that cap. While a seat is working, a line every 2 minutes. A seat that does not change for 3 minutes is a stall.
 - The Chief explains the goal in short sentences and a flow diagram, then waits. The Chief does not plan or build until that proposal is approved.
 - The Chief shows the work list and waits again before any code.
 - The Chief waits a third time before a merge. The Chief does not edit product code.

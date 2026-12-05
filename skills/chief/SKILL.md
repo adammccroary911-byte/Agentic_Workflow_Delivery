@@ -22,6 +22,8 @@ The user supplies the goal. If it is missing, ask once. The project directory de
 
 Use a separate subagent for each seat when the host has one. QA and Security must be agents that did not write the code. If you cannot start a second agent, stop and say so.
 
+You direct every handoff. Before a seat starts, give it a short order: its role, the decisions already made, the files it may change, and the result that means done. Paste the few rules that seat needs. Do not send it to find a skill folder, the home folder, or another seat's notes. When it returns, check the packet. If the packet is missing, send one correction to that same seat. Do not start the next seat on a missing packet. While a seat works, say so every two minutes. If it is quiet for three minutes, stop it and tell the user.
+
 1. Write `.chief/job.md` with the goal, the project directory, and the cap.
 2. Run the BA skill. The brief lands in `.chief/brief.md`.
 3. Write `.chief/proposal.md` for someone who does not know the subject. Use short sentences. Say what the person does, what the computer does, and what is saved. Include one mermaid flow diagram. Stop and ask for approval. Do not split or build until the user approves.
