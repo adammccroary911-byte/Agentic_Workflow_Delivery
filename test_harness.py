@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import select
 import subprocess
 import tempfile
 import time
@@ -11,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SCRIPT = ROOT / ".grok" / "workflows" / "chief.rhai"
-WATCH = ROOT / "scripts" / "desk-watch.py"
+WATCH = ROOT / "scripts" / "agent-watch.py"
 DOCS = [
     ROOT / "README.md",
     ROOT / "AGENTS.md",
@@ -78,6 +79,10 @@ def main():
         check("limit " + limit, label in script)
     for cap in ("tool_cap(8)", "tool_cap(12)", "tool_cap(15)", "tool_cap(20)", "tool_cap(25)", "tool_cap(40)"):
         check("tool cap " + cap, cap in script)
+    check(
+        "docs do not tell the agent to wait two minutes",
+        "every 2 minutes" not in docs and "every two minutes" not in docs,
+    )
 
     watch_progress_and_stall()
 
@@ -132,6 +137,35 @@ def watch_progress_and_stall():
     check("monitor prints the brief phase", "in Brief" in brief_out, brief_out.strip())
     check("monitor prints the plan phase", "in Plan" in plan_out, plan_out.strip())
     check("monitor prints STALL when an agent is quiet", "STALL:" in quiet_out, quiet_out.strip())
+    watch_text = read(WATCH)
+    check("agent watch does not sleep between looks", "time.sleep" not in watch_text)
+    wake_on_change()
+
+
+def wake_on_change():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        state_path = write_run(root, "Brief", "agent-wake", 1)
+        proc = subprocess.Popen(
+            ["python3", str(WATCH), str(state_path)],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            first = proc.stdout.readline()
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state["state"]["current_phase"] = "Plan"
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            ready, _, _ = select.select([proc.stdout], [], [], 2)
+            if not ready:
+                state_path.write_text(json.dumps(state), encoding="utf-8")
+                ready, _, _ = select.select([proc.stdout], [], [], 2)
+            second = proc.stdout.readline() if ready else ""
+        finally:
+            proc.kill()
+            proc.wait(timeout=5)
+    check("agent watch prints the first phase at once", "in Brief" in first, first.strip())
+    check("agent watch wakes when the file changes", "in Plan" in second, second.strip())
 
 
 if __name__ == "__main__":
