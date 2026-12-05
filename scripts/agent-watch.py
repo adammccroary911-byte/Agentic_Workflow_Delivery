@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
-"""Print a line when an agent run changes. One line per event.
+"""Print Chief run progress when the run file changes, and STALL when an agent goes quiet.
 
-The agent does not sleep between polls. It reads the state file, then waits
-until that file or an agent log changes. A 3 minute silence is a stall.
+Usage: agent-watch.py [--once] [--stall SECONDS] STATE_JSON
+
+STATE_JSON is the Grok run's state.json. The watcher prints one line when the
+phase or status changes, one STALL line when every running agent's log has been
+quiet for the stall limit (default 180 s), and exits when the run ends.
+
+On Linux it blocks on inotify, using one descriptor for the whole run, so a
+change between two reads is never missed. Elsewhere it compares file mtimes once
+per second. It never sleeps for a fixed period before reading the state.
 """
+
+from __future__ import annotations
 
 import json
 import os
@@ -12,134 +21,175 @@ import sys
 import time
 
 STALL_S = 180
-_IN_CLOSE_WRITE = 0x00000008
-_IN_CREATE = 0x00000100
-_IN_DELETE = 0x00000200
-_IN_MODIFY = 0x00000002
-_IN_MOVED_TO = 0x00000080
-_WATCH_MASK = _IN_MODIFY | _IN_CLOSE_WRITE | _IN_CREATE | _IN_DELETE | _IN_MOVED_TO
+ENDED = ("completed", "succeeded", "failed", "cancelled", "interrupted")
+LOGS = ("events.jsonl", "chat_history.jsonl", "updates.jsonl")
 
 
 def load_state(path):
-    with open(path) as handle:
+    with open(path, encoding="utf-8") as handle:
         return json.load(handle)["state"]
 
 
 def child_dir(state_path, agent_id):
+    """Agent folders sit beside the session folder: SESSIONS/<agent_id>."""
     session_dir = os.path.dirname(os.path.dirname(os.path.dirname(state_path)))
-    sessions_root = os.path.dirname(session_dir)
-    return os.path.join(sessions_root, agent_id)
+    return os.path.join(os.path.dirname(session_dir), agent_id)
 
 
-def latest_activity(state_path, state):
-    newest = 0.0
-    running = []
+def running_agents(state_path, state):
+    out = []
     for agent in state.get("agents") or []:
-        if agent.get("state") != "running":
-            continue
-        label = agent.get("label") or "agent"
-        running.append(label)
-        folder = child_dir(state_path, agent.get("agent_id") or "")
-        for name in ("events.jsonl", "chat_history.jsonl", "updates.jsonl"):
+        if agent.get("state") == "running":
+            out.append((agent.get("label") or "agent", child_dir(state_path, agent.get("agent_id") or "")))
+    return out
+
+
+def latest_activity(agents):
+    newest = 0.0
+    for _, folder in agents:
+        for name in LOGS:
             candidate = os.path.join(folder, name)
             if os.path.isfile(candidate):
                 newest = max(newest, os.path.getmtime(candidate))
-    return running, newest
+    return newest
 
 
-def watch_dirs(state_path, state):
-    dirs = set()
-    state_dir = os.path.dirname(state_path)
-    dirs.add(state_dir if os.path.isdir(state_dir) else os.path.dirname(state_dir))
-    for agent in state.get("agents") or []:
-        if agent.get("state") != "running":
-            continue
-        folder = child_dir(state_path, agent.get("agent_id") or "")
-        if os.path.isdir(folder):
-            dirs.add(folder)
-    return [item for item in dirs if item and os.path.isdir(item)]
+class Inotify:
+    """One inotify descriptor for the life of the watcher."""
 
+    MASK = 0x2 | 0x8 | 0x80 | 0x100 | 0x200  # MODIFY CLOSE_WRITE MOVED_TO CREATE DELETE
 
-def wait_for_change(dirs, timeout_s):
-    """Block until one watched directory changes, or until timeout_s."""
-    import ctypes
-    libc = ctypes.CDLL(None, use_errno=True)
-    libc.inotify_init1.argtypes = [ctypes.c_int]
-    libc.inotify_init1.restype = ctypes.c_int
-    libc.inotify_add_watch.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
-    libc.inotify_add_watch.restype = ctypes.c_int
-    fd = libc.inotify_init1(0x80000)
-    if fd < 0:
-        raise OSError("inotify_init1 failed")
-    try:
+    def __init__(self):
+        import ctypes
+
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.inotify_init1.argtypes = [ctypes.c_int]
+        libc.inotify_add_watch.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+        self.libc = libc
+        self.fd = libc.inotify_init1(0x80000 | 0x800)  # CLOEXEC | NONBLOCK
+        if self.fd < 0:
+            raise OSError("inotify_init1 failed")
+        self.watched = set()
+
+    def watch(self, dirs):
         for directory in dirs:
-            watch = libc.inotify_add_watch(fd, directory.encode(), _WATCH_MASK)
-            if watch < 0:
-                raise OSError("inotify_add_watch failed for " + directory)
-        ready, _, _ = select.select([fd], [], [], timeout_s)
-        if not ready:
-            return False
-        os.read(fd, 4096)
-        return True
-    finally:
-        os.close(fd)
+            if directory in self.watched or not os.path.isdir(directory):
+                continue
+            if self.libc.inotify_add_watch(self.fd, directory.encode(), self.MASK) >= 0:
+                self.watched.add(directory)
+
+    def wait(self, timeout_s):
+        ready, _, _ = select.select([self.fd], [], [], max(timeout_s, 0))
+        if ready:
+            try:
+                while os.read(self.fd, 65536):
+                    pass
+            except BlockingIOError:
+                pass
+        return bool(ready)
 
 
-def report(name, status, phase, running_agents):
-    print(
-        "Chief monitor: %s is %s in %s. Running: %s."
-        % (name, status, phase, running_agents),
-        flush=True,
-    )
+class Poller:
+    """Portable fallback: look at mtimes once per second."""
+
+    def __init__(self):
+        self.dirs = set()
+        self.seen = None
+
+    def watch(self, dirs):
+        self.dirs.update(d for d in dirs if os.path.isdir(d))
+
+    def snapshot(self):
+        stamp = []
+        for directory in sorted(self.dirs):
+            try:
+                for name in os.listdir(directory):
+                    path = os.path.join(directory, name)
+                    stamp.append((path, os.path.getmtime(path)))
+            except OSError:
+                pass
+        return stamp
+
+    def wait(self, timeout_s):
+        deadline = time.monotonic() + max(timeout_s, 0)
+        if self.seen is None:
+            self.seen = self.snapshot()
+        while True:
+            now = self.snapshot()
+            if now != self.seen:
+                self.seen = now
+                return True
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            select.select([], [], [], min(1.0, left))
 
 
-def main():
-    once = "--once" in sys.argv
-    args = [arg for arg in sys.argv[1:] if arg != "--once"]
+def make_watcher():
+    if sys.platform.startswith("linux") and not os.environ.get("AGENT_WATCH_POLL"):
+        try:
+            return Inotify()
+        except (OSError, AttributeError):
+            pass
+    return Poller()
+
+
+def report(name, status, phase, agents):
+    labels = ", ".join(label for label, _ in agents) or "none"
+    print("Chief monitor: %s is %s in %s. Running: %s." % (name, status, phase, labels), flush=True)
+
+
+def main(argv):
+    once = "--once" in argv
+    args = [a for a in argv if a != "--once"]
+    stall_s = STALL_S
+    if len(args) >= 2 and args[0] == "--stall":
+        stall_s = int(args[1])
+        args = args[2:]
     if len(args) != 1:
-        print("Usage: agent-watch.py [--once] STATE_JSON", flush=True)
+        print("Usage: agent-watch.py [--once] [--stall SECONDS] STATE_JSON", flush=True)
         return 2
     path = args[0]
-    seen_phase = None
-    seen_status = None
+    watcher = make_watcher()
+    state_dir = os.path.dirname(path) or "."
+    # Watch before the first read, so a write between read and wait still wakes us.
+    watcher.watch([state_dir if os.path.isdir(state_dir) else os.path.dirname(state_dir) or "."])
+    seen = None
     stall_sent = False
     while True:
         try:
             state = load_state(path)
-        except (OSError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             if once:
                 print("Chief monitor: state file is not ready.", flush=True)
                 return 1
-            parent = os.path.dirname(path) or "."
-            wait_for_change([parent if os.path.isdir(parent) else "."], STALL_S)
+            watcher.watch([state_dir])
+            watcher.wait(stall_s)
             continue
         name = state.get("name") or "run"
         phase = state.get("current_phase") or "unknown"
         status = state.get("status") or "unknown"
-        running, activity = latest_activity(path, state)
-        running_agents = ", ".join(running) if running else "none"
-        changed = phase != seen_phase or status != seen_status
-        if changed:
-            report(name, status, phase, running_agents)
-            seen_phase = phase
-            seen_status = status
+        agents = running_agents(path, state)
+        watcher.watch([folder for _, folder in agents])
+        if (phase, status) != seen:
+            report(name, status, phase, agents)
+            seen = (phase, status)
             stall_sent = False
+        activity = latest_activity(agents)
         quiet_for = time.time() - activity if activity else 0
-        if status == "active" and running and activity and quiet_for >= STALL_S and not stall_sent:
-            print(
-                "STALL: agent %s had no change for %ss in %s."
-                % (running_agents, int(quiet_for), phase),
-                flush=True,
-            )
+        if status == "active" and agents and activity and quiet_for >= stall_s and not stall_sent:
+            labels = ", ".join(label for label, _ in agents)
+            print("STALL: agent %s had no change for %ss in %s." % (labels, int(quiet_for), phase), flush=True)
             stall_sent = True
-        if status in ("completed", "succeeded", "failed", "cancelled", "interrupted"):
-            if not changed:
-                print("Chief monitor: %s ended as %s in %s." % (name, status, phase), flush=True)
+        if status in ENDED:
+            print("Chief monitor: %s ended as %s in %s." % (name, status, phase), flush=True)
             return 0
         if once:
             return 0
-        wait_for_change(watch_dirs(path, state), STALL_S)
+        # Wake on a change, or when the quiet agent would cross the stall limit.
+        timeout = stall_s if not activity or stall_sent else max(1, stall_s - quiet_for)
+        watcher.wait(timeout)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
