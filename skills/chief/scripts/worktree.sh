@@ -39,11 +39,11 @@ case ${1:-} in
   merge)
     [ $# -eq 3 ] || die "usage: merge cN SHA"
     valid "$2"
+    echo "$3" | grep -Eq '^[0-9a-f]{40}$' || die "sha must be a full 40-character commit"
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "trunk checkout has uncommitted changes"
-    AT=$(git rev-parse "chief/$2")
-    WANT=$(git rev-parse -q --verify "$3^{commit}" 2>/dev/null || echo "$3")
-    [ "$AT" = "$WANT" ] || die "chief/$2 is at $AT, not the signed $3"
-    if ! git merge --no-ff -q -m "Merge chief/$2 at $AT" "chief/$2"; then
+    AT=$(git rev-parse --verify "refs/heads/chief/$2^{commit}" 2>/dev/null) || die "no branch refs/heads/chief/$2"
+    [ "$AT" = "$3" ] || die "chief/$2 is at $AT, not the signed $3"
+    if ! git merge --no-ff -q -m "Merge chief/$2 at $AT" "$AT"; then
       git merge --abort
       die "conflict merging chief/$2; aborted, trunk unchanged"
     fi

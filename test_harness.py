@@ -255,6 +255,31 @@ def check_worktree() -> None:
         out = wt(repo, "add", "../x")
         check("worktree rejects a bad package id", out.returncode != 0)
 
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = new_repo(tmp)
+        wt(repo, "add", "c0")
+        (repo / ".worktrees" / "c0" / "b.txt").write_text("two\n")
+        git(repo / ".worktrees" / "c0", "add", ".")
+        git(repo / ".worktrees" / "c0", "commit", "-qm", "c0")
+        signed = git(repo, "rev-parse", "refs/heads/chief/c0").stdout.strip()
+        trunk = git(repo, "rev-parse", "HEAD").stdout.strip()
+        out = wt(repo, "merge", "c0", "chief/c0")
+        check("merge rejects a branch name as the sha",
+              out.returncode != 0 and git(repo, "rev-parse", "HEAD").stdout.strip() == trunk, out.stderr)
+        (repo / "evil.txt").write_text("tag\n")
+        git(repo, "add", "evil.txt")
+        git(repo, "commit", "-qm", "tag target")
+        tag_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
+        git(repo, "tag", "chief/c0")
+        out = wt(repo, "merge", "c0", signed)
+        parents = git(repo, "rev-list", "--parents", "-n1", "HEAD").stdout.split()
+        check("merge uses the signed commit when a same-named tag exists",
+              out.returncode == 0 and len(parents) == 3 and signed in parents and tag_sha in parents,
+              out.stdout + out.stderr)
+        check("same-named tag was not treated as the sha",
+              git(repo, "merge-base", "--is-ancestor", signed, "HEAD").returncode == 0
+              and (repo / "evil.txt").is_file() and (repo / "b.txt").is_file())
+
 
 def gitleaks_binary():
     found = os.environ.get("GITLEAKS") or shutil.which("gitleaks")
@@ -269,16 +294,39 @@ def check_security_gate() -> None:
         base = git(repo, "rev-parse", "HEAD").stdout.strip()
         env = dict(os.environ, GITLEAKS="/nonexistent/gitleaks")
         out = run(["sh", str(GATE), base, "HEAD", str(repo)], env=env)
+        check("security gate rejects a symbolic sha", out.returncode != 0 and "gitleaks: pass" not in out.stdout, out.stdout + out.stderr)
+
+        bad = "deadbeef" + "0" * 32
+        out = run(["sh", str(GATE), base, bad, str(repo)], env=env)
+        check("security gate fails a typo'd sha", out.returncode != 0 and "gitleaks: pass" not in out.stdout, out.stdout + out.stderr)
+        out = run(["sh", str(GATE), bad, base, str(repo)], env=env)
+        check("security gate fails a typo'd base", out.returncode != 0 and "gitleaks: pass" not in out.stdout, out.stdout + out.stderr)
+
+        out = run(["sh", str(GATE), base, base, str(repo)], env=env)
+        check("security gate fails an empty range", out.returncode != 0 and "gitleaks: pass" not in out.stdout, out.stdout + out.stderr)
+
+        empty = Path(tmp) / "not-a-repo"
+        empty.mkdir()
+        out = run(["sh", str(GATE), base, "a" * 40, str(empty)], env=env)
+        check("security gate fails a non-git directory", out.returncode != 0 and "gitleaks: pass" not in out.stdout, out.stdout + out.stderr)
+
+        (repo / "clean.py").write_text("print('hello')\n")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "clean")
+        clean = git(repo, "rev-parse", "HEAD").stdout.strip()
+        spoof = dict(os.environ, GITLEAKS="/bin/true")
+        out = run(["sh", str(GATE), base, clean, str(repo)], env=spoof)
+        check("security gate rejects GITLEAKS=/bin/true", out.returncode != 0 and "gitleaks: pass" not in out.stdout, out.stdout + out.stderr)
+
+        env = dict(os.environ, GITLEAKS="/nonexistent/gitleaks")
+        out = run(["sh", str(GATE), base, clean, str(repo)], env=env)
         check("security gate escalates when gitleaks is missing", out.returncode == 3 and "gitleaks: missing" in out.stdout)
         binary = gitleaks_binary()
         if not binary:
             skip("security gate with gitleaks", "REQUIRE_GITLEAKS")
             return
         env = dict(os.environ, GITLEAKS=binary)
-        (repo / "clean.py").write_text("print('hello')\n")
-        git(repo, "add", ".")
-        git(repo, "commit", "-qm", "clean")
-        out = run(["sh", str(GATE), base, "HEAD", str(repo)], env=env)
+        out = run(["sh", str(GATE), base, clean, str(repo)], env=env)
         check("security gate passes a clean change", out.returncode == 0 and out.stdout.startswith("gitleaks: pass"), out.stdout)
         # A fake key built at run time, so this file never holds one.
         fake = "".join(["AKIA", "QZ7X", "MBW2", "R5TK", "D4HJ"])
@@ -286,10 +334,12 @@ def check_security_gate() -> None:
         (repo / "settings.py").write_text("aws_access_key_id = '%s'\naws_secret_access_key = '%s'\n" % (fake, secret))
         git(repo, "add", ".")
         git(repo, "commit", "-qm", "oops")
-        out = run(["sh", str(GATE), base, "HEAD", str(repo)], env=env)
+        oops = git(repo, "rev-parse", "HEAD").stdout.strip()
+        out = run(["sh", str(GATE), base, oops, str(repo)], env=env)
         check("security gate fails a change with a key", out.returncode == 1 and out.stdout.startswith("gitleaks: fail")
               and "settings.py" in out.stdout, out.stdout)
-        check("security gate never prints the secret", fake not in out.stdout and secret not in out.stdout)
+        check("security gate never prints the secret", fake not in out.stdout and secret not in out.stdout
+              and fake not in out.stderr and secret not in out.stderr)
 
 
 # ---------------------------------------------------------------- install
