@@ -53,9 +53,9 @@ In the git repo you want changed:
 
 The Chief stops three times. Resume to approve. Stop the run to reject.
 
-You also get a progress line when each agent starts and when it finishes. If an agent returns nothing, or runs past its limit, the desk stops and says which agent stalled. Resume to continue. Stop the run to end it. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge.
+You also get a progress line when each agent starts and when it finishes. If an agent returns nothing, or runs past its limit, the run stops and says which agent stalled. Resume to continue. Stop the run to end it. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge.
 
-While an agent is still inside its work, the runner cannot speak. `scripts/desk-watch.py` covers that gap. Point it at the run's `state.json`. It prints a line every 2 minutes, and a `STALL` line if that agent's files do not change for 3 minutes.
+While an agent is still inside its work, the runner cannot speak. `scripts/agent-watch.py` covers that gap. Point it at the run's `state.json`. It prints a line when that file changes. It does not sleep between checks. A `STALL` line means that agent file has not changed for 3 minutes.
 
 `python3 test_harness.py` checks the desk rules. It does not start an agent. Exit 0 means the orders, the three stops, the handoff check, the time limits, and the stall line are still in place.
 
