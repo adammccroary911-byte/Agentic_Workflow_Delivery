@@ -1,0 +1,38 @@
+Agentic Workflow Delivery
+Copyright (c) 2026 Adam McCroary. Licensed under the MIT License (see LICENSE).
+
+This project adapts ideas and small mechanics from the following MIT-licensed
+projects. No source files were copied verbatim.
+
+noodle, https://github.com/poteto/noodle
+Copyright (c) 2026 Lauren Tan
+  Adapted: the schedule, dispatch, verify, merge loop with supervised merges
+  (skills/chief/SKILL.md); one git worktree per work package and a merge that
+  aborts cleanly on conflict (skills/chief/scripts/worktree.sh); idle-time stall
+  detection (scripts/agent-watch.py).
+
+brainmaxxing, https://github.com/poteto/brainmaxxing
+Copyright (c) 2026 Lauren Tan
+  Adapted: a small reflect step that records lessons after a run, and the rule
+  that a lesson becomes a check or a template field before it becomes a note
+  (skills/chief/SKILL.md, step Learn).
+
+The MIT License text for both projects:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
