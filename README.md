@@ -57,6 +57,8 @@ You also get a progress line when each agent starts and when it finishes. If an 
 
 While an agent is still inside its work, the runner cannot speak. `scripts/desk-watch.py` covers that gap. Point it at the run's `state.json`. It prints a line every 2 minutes, and a `STALL` line if that agent's files do not change for 3 minutes.
 
+`python3 test_harness.py` checks the desk rules. It does not start an agent. Exit 0 means the orders, the three stops, the handoff check, the time limits, and the stall line are still in place.
+
 1. A short proposal and one flow diagram, before any plan or code.
 2. The work list, before any code.
 3. The signed commits, before a merge.

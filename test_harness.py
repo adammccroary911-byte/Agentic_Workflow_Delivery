@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Check the Chief desk rules. No model calls. Exit 1 if any check fails."""
+
+import json
+import os
+import re
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SCRIPT = ROOT / ".grok" / "workflows" / "chief.rhai"
+WATCH = ROOT / "scripts" / "desk-watch.py"
+DOCS = [
+    ROOT / "README.md",
+    ROOT / "AGENTS.md",
+    ROOT / "skills" / "chief" / "SKILL.md",
+    ROOT / "skills" / "chief" / "references" / "contract.md",
+    ROOT / "skills" / "ba" / "SKILL.md",
+    ROOT / "skills" / "architect" / "SKILL.md",
+    ROOT / "skills" / "engineer" / "SKILL.md",
+    ROOT / "skills" / "qa" / "SKILL.md",
+    ROOT / "skills" / "security" / "SKILL.md",
+]
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    if ok:
+        print("pass " + name)
+        return
+    print("fail " + name + ((" " + detail) if detail else ""))
+    failures.append(name)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def main():
+    script = read(SCRIPT)
+    docs = "\n".join(read(path) for path in DOCS)
+
+    check(
+        "orders name the agent and the task",
+        "You are the " in script and "agent. The Chief gave you this " in script,
+    )
+    check(
+        "orders forbid skill, home, and other-agent reads",
+        "Do not read skill folders, the home folder, or another agent's notes." in script,
+    )
+    check(
+        "docs do not call the helpers seats",
+        re.search(r"\bseats?\b", docs, re.I) is None,
+    )
+    check("stop 1 is the proposal", "1. Proposal. Resume to approve it." in script)
+    check("stop 2 is the work list", "2. Work list. Resume to let the Engineers build" in script)
+    check("stop 3 is the release", "3. Release. QA and Security signed" in script)
+    check(
+        "a missing commit gets one correction",
+        "The commit packet is missing. One correction to the same engineer." in script
+        and "resume_from: prior" in script,
+    )
+    check(
+        "QA does not start without a commit",
+        'w.sha != ""' in script and "QA will not start for it." in script,
+    )
+    for label, limit in (
+        ('report_seat("BA", ba, 360)', "brief 6 minutes"),
+        ('report_seat("Plan", plan, 240)', "plan 4 minutes"),
+        ('report_panel("Architect", shape_results, 360)', "architect 6 minutes"),
+        ('report_panel("Engineer", build_results, 900)', "engineer 15 minutes"),
+        ('report_panel("Verify", verify_results, 720)', "QA and Security 12 minutes"),
+        ('report_seat("Merge "', "merge 4 minutes"),
+    ):
+        check("limit " + limit, label in script)
+    for cap in ("tool_cap(8)", "tool_cap(12)", "tool_cap(15)", "tool_cap(20)", "tool_cap(25)", "tool_cap(40)"):
+        check("tool cap " + cap, cap in script)
+
+    watch_progress_and_stall()
+
+    if failures:
+        print(str(len(failures)) + " failed")
+        return 1
+    print("all checks passed")
+    return 0
+
+
+def write_run(root, phase, agent_id, quiet_s):
+    state_path = root / "session" / "workflows" / "wf" / "state.json"
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    agent_dir = root / agent_id
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    events = agent_dir / "events.jsonl"
+    events.write_text("{}\n", encoding="utf-8")
+    os.utime(events, (time.time() - quiet_s, time.time() - quiet_s))
+    state = {
+        "state": {
+            "name": "desk-test",
+            "status": "active",
+            "current_phase": phase,
+            "agents": [
+                {"state": "running", "label": "engineer:chief/c0", "agent_id": agent_id}
+            ],
+        }
+    }
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    return state_path
+
+
+def run_watch(state_path):
+    result = subprocess.run(
+        ["python3", str(WATCH), "--once", str(state_path)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return result.stdout + result.stderr
+
+
+def watch_progress_and_stall():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        brief = write_run(root / "brief", "Brief", "agent-brief", 1)
+        plan = write_run(root / "plan", "Plan", "agent-plan", 1)
+        quiet = write_run(root / "quiet", "Build", "agent-quiet", 181)
+        brief_out = run_watch(brief)
+        plan_out = run_watch(plan)
+        quiet_out = run_watch(quiet)
+    check("monitor prints the brief phase", "in Brief" in brief_out, brief_out.strip())
+    check("monitor prints the plan phase", "in Plan" in plan_out, plan_out.strip())
+    check("monitor prints STALL when an agent is quiet", "STALL:" in quiet_out, quiet_out.strip())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

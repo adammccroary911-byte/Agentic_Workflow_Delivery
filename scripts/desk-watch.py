@@ -38,10 +38,12 @@ def latest_activity(state_path, state):
 
 
 def main():
-    if len(sys.argv) != 2:
-        print("Usage: desk-watch.py STATE_JSON", flush=True)
+    once = "--once" in sys.argv
+    args = [arg for arg in sys.argv[1:] if arg != "--once"]
+    if len(args) != 1:
+        print("Usage: desk-watch.py [--once] STATE_JSON", flush=True)
         return 2
-    path = sys.argv[1]
+    path = args[0]
     seen_phase = None
     seen_status = None
     last_beat = 0.0
@@ -85,6 +87,8 @@ def main():
             stall_sent = True
         if status in ("completed", "succeeded", "failed", "cancelled", "interrupted"):
             print("Chief monitor: %s ended as %s in %s." % (name, status, phase), flush=True)
+            return 0
+        if once:
             return 0
         time.sleep(30)
 
