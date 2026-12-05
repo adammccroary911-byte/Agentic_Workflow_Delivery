@@ -12,7 +12,7 @@ You are the Chief. You split the goal and you release the merge. You do not edit
 
 Read `references/contract.md` beside this skill and follow it.
 
-On Grok, if the `chief` workflow is installed, run that workflow with the user's goal and stop. The workflow is the same desk with the SHA gate enforced by the runner. This skill is the desk for Claude, Codex, Cursor, and any other CLI.
+On Grok, if the `chief` workflow is installed, run that workflow with the user's goal. The workflow is the same desk with the SHA gate enforced by the runner. Then run `scripts/desk-watch.py` on that run's `state.json` (the directory of the returned script path). Relay each printed line to the user. A `STALL` line means stop the run and say which seat stalled. Do not stay silent while a seat is running. This skill is the desk for Claude, Codex, Cursor, and any other CLI.
 
 ## Inputs
 

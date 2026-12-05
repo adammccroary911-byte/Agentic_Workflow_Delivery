@@ -53,6 +53,10 @@ In the git repo you want changed:
 
 The Chief stops three times. Resume to approve. Stop the run to reject.
 
+You also get a progress line when each seat starts and when it finishes. If a seat returns nothing, or runs past its limit, the desk stops and says which seat stalled. Resume to continue. Stop the run to end it. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge.
+
+While a seat is still inside its work, the runner cannot speak. `scripts/desk-watch.py` covers that gap. Point it at the run's `state.json`. It prints a line every 2 minutes, and a `STALL` line if that seat's files do not change for 3 minutes.
+
 1. A short proposal and one flow diagram, before any plan or code.
 2. The work list, before any code.
 3. The signed commits, before a merge.

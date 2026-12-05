@@ -2,6 +2,7 @@
 
 Seats are Chief, BA, Architect, Engineer, QA, and Security.
 
+- The desk says when a seat starts and when it finishes, including seconds and token count. A seat that returns nothing, or runs past its limit, stops the desk until the user resumes or stops the run. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge. Each seat also has a tool-call cap and must return when it hits that cap.
 - The Chief explains the goal in short sentences and a flow diagram, then waits. The Chief does not plan or build until that proposal is approved.
 - The Chief shows the work list and waits again before any code.
 - The Chief waits a third time before a merge. The Chief does not edit product code.

@@ -52,6 +52,60 @@ fn seat_rules(seat) {
     p
 }
 
+fn tool_cap(max_tools) {
+    "Work budget: at most " + max_tools.to_string() + " tool calls. Do not read the same file twice. Do not list parent directories. If you hit the budget, return the best result and stop. "
+}
+
+fn seconds_of(result) {
+    if result == () { return 0; }
+    let ms = result.duration_ms;
+    let kind = type_of(ms);
+    if kind == "()" || kind == "string" || kind == "map" || kind == "array" || kind == "bool" { return 0; }
+    ms / 1000
+}
+
+fn report_seat(label, result, limit_s) {
+    if is_canned(result) {
+        log("Progress: " + label + " finished.");
+        return;
+    }
+    let secs = seconds_of(result);
+    let tokens = 0;
+    if result != () {
+        let t = result.tokens_used;
+        let tk = type_of(t);
+        if tk != "()" && tk != "string" && tk != "map" && tk != "array" && tk != "bool" { tokens = t; }
+    }
+    log("Progress: " + label + " finished in " + secs.to_string() + "s, tokens " + tokens.to_string() + ".");
+    if result == () || result.success != true || secs > limit_s {
+        let why = label + " stalled. It did not return a usable result.";
+        if result != () && result.success == true {
+            why = label + " stalled. It took " + secs.to_string() + "s, past the " + limit_s.to_string() + "s limit.";
+        }
+        await_user("user", why + " Resume to continue. Stop the run to end it.");
+    }
+}
+
+fn report_panel(label, results, limit_s) {
+    let stalled = "";
+    let i = 0;
+    for result in results {
+        i += 1;
+        if is_canned(result) {
+            log("Progress: " + label + " " + i.to_string() + " finished.");
+        } else {
+            let secs = seconds_of(result);
+            log("Progress: " + label + " " + i.to_string() + " finished in " + secs.to_string() + "s.");
+            if result == () || result.success != true || secs > limit_s {
+                stalled += label + " " + i.to_string() + " took " + secs.to_string() + "s. ";
+            }
+        }
+    }
+    if stalled != "" {
+        await_user("user", "Stall. " + stalled + "Resume to continue. Stop the run to end it.");
+    }
+}
+
 let brief_schema = #{
     "type": "object",
     "required": ["summary", "in_scope", "out_of_scope", "acceptance"],
@@ -140,7 +194,8 @@ let goal_json = json_encode(goal);
 let project_json = json_encode(project);
 
 phase("Brief");
-let ba_prompt = seat_rules("ba") + "You are the BA on the Chief delivery desk. Read the project before you write. ";
+log("Progress: Brief started. BA is reading the project. Limit 6 minutes. The next line arrives when BA finishes.");
+let ba_prompt = tool_cap(8) + seat_rules("ba") + "You are the BA on the Chief delivery desk. Read the project before you write. ";
 ba_prompt += "Use read_file and grep only inside the project directory. Do not list parent folders. Do not edit files. Do not write files. The return value is the brief. ";
 ba_prompt += "Project directory: " + project_json + ". ";
 ba_prompt += "Goal: " + goal_json + ". ";
@@ -155,6 +210,7 @@ let ba = agent(ba_prompt, #{
     capability_mode: "read-only",
     output_schema: brief_schema,
 });
+report_seat("BA", ba, 360);
 
 let summary = "";
 let in_scope = [];
@@ -203,19 +259,21 @@ if is_canned(ba) != true {
 }
 
 phase("Plan");
-let plan_prompt = seat_rules("chief") + "You are the Chief. You split work. You do not edit product code. ";
+log("Progress: Plan started. The Chief is splitting the work. Limit 4 minutes.");
+let plan_prompt = tool_cap(8) + seat_rules("chief") + "You are the Chief. You split work. You do not edit product code. Do not write files. The return value is the split. ";
 plan_prompt += "Read the project with read_file and grep under " + project_json + " before you split. ";
 plan_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
 plan_prompt += "Return at most " + cap.to_string() + " changes. Each change is one Engineer, one commit, one pull-request-sized slice. ";
 plan_prompt += "title is short. detail says what to change and what to leave alone. ";
 plan_prompt += "crosses_boundary is true when the change crosses a function, module, or service boundary and an Architect must settle the call shape first. ";
 plan_prompt += "acceptance copies the brief checks this change must satisfy. ";
-plan_prompt += "Leave extra work out. A later run can take the rest. Also write the split to .chief/plan.md.";
+plan_prompt += "Leave extra work out. A later run can take the rest.";
 let plan = agent(plan_prompt, #{
     label: "chief",
     capability_mode: "read-only",
     output_schema: plan_schema,
 });
+report_seat("Plan", plan, 240);
 
 let raw_changes = [];
 if is_canned(plan) {
@@ -289,13 +347,12 @@ let shape_slots = [];
 for w in work {
     if w.crosses_boundary == true {
         shape_slots.push(w.slot);
-        let shape_prompt = seat_rules("architect") + "You are the Architect. Settle the shape before anyone edits. Do not edit product code. ";
+        let shape_prompt = tool_cap(12) + seat_rules("architect") + "You are the Architect. Settle the shape before anyone edits. Do not edit product code. Do not write files. The return value is the shape. ";
         shape_prompt += "Read the project under " + project_json + " with read_file and grep. ";
         shape_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
         shape_prompt += "Brief: " + brief_json + ". ";
         shape_prompt += "shape names the caller, the callee, the types, and the module that owns the behavior. ";
         shape_prompt += "Keep it short enough for one Engineer to build in one commit. ";
-        shape_prompt += "Also write the note to .chief/c" + w.slot.to_string() + "/shape.md.";
         shape_jobs.push(#{
             prompt: shape_prompt,
             label: "architect:" + w.branch,
@@ -305,7 +362,9 @@ for w in work {
     }
 }
 if shape_jobs.len() > 0 {
+    log("Progress: Shape started. " + shape_jobs.len().to_string() + " architect note(s). Limit 6 minutes each.");
     let shape_results = parallel(shape_jobs);
+    report_panel("Architect", shape_results, 360);
     let si = 0;
     for slot in shape_slots {
         let note = "";
@@ -335,7 +394,7 @@ for w in work {
     let shaped = w.crosses_boundary != true || w.shape != "";
     if shaped {
         build_slots.push(w.slot);
-        let build_prompt = seat_rules("engineer") + "You are the Engineer. Implement one change on your own branch in this worktree. ";
+        let build_prompt = tool_cap(40) + seat_rules("engineer") + "You are the Engineer. Implement one change on your own branch in this worktree. ";
         build_prompt += "Project directory: " + project_json + ". Edit files only under that directory. ";
         build_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
         build_prompt += "Your change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
@@ -359,7 +418,9 @@ for w in work {
     }
 }
 if build_jobs.len() > 0 {
+    log("Progress: Build started. " + build_jobs.len().to_string() + " engineer(s). Limit 15 minutes each.");
     let build_results = parallel(build_jobs);
+    report_panel("Engineer", build_results, 900);
     let bi = 0;
     for slot in build_slots {
         if bi < build_results.len() {
@@ -387,7 +448,7 @@ while round < 2 {
     let verify_roles = [];
     for w in work {
         if w.sha != "" && (w.qa_passed != true || w.sec_passed != true) {
-            let qa_prompt = seat_rules("qa") + "You are QA. You did not write this change. Prove it on the running project or the project's own check. ";
+            let qa_prompt = tool_cap(25) + seat_rules("qa") + "You are QA. You did not write this change. Prove it on the running project or the project's own check. ";
             qa_prompt += "Project directory: " + project_json + ". Do not edit project source. Do not merge or push. ";
             qa_prompt += "Branch: " + w.branch + ". Commit sha you must inspect: " + w.sha + ". ";
             qa_prompt += "Change: " + json_encode(w.title) + ". Acceptance: " + json_encode(w.acceptance) + ". ";
@@ -408,7 +469,7 @@ while round < 2 {
             verify_slots.push(w.slot);
             verify_roles.push("qa");
 
-            let sec_prompt = seat_rules("security") + "You are Security. You did not write this change. Review that commit's diff. ";
+            let sec_prompt = tool_cap(15) + seat_rules("security") + "You are Security. You did not write this change. Review that commit's diff. ";
             sec_prompt += "Project directory: " + project_json + ". Do not edit project source. Do not merge or push. ";
             sec_prompt += "Branch: " + w.branch + ". Commit sha: " + w.sha + ". ";
             sec_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
@@ -431,8 +492,9 @@ while round < 2 {
 
     if verify_jobs.len() > 0 {
         phase("Verify");
-        log("Verify round " + (round + 1).to_string() + " for " + (verify_jobs.len() / 2).to_string() + " change(s).");
+        log("Progress: Verify round " + (round + 1).to_string() + " started for " + (verify_jobs.len() / 2).to_string() + " change(s). Limit 12 minutes each.");
         let verify_results = parallel(verify_jobs);
+        report_panel("Verify", verify_results, 720);
         let vi = 0;
         for slot in verify_slots {
             if vi < verify_results.len() {
@@ -463,11 +525,11 @@ while round < 2 {
     } else {
         if round == 0 {
             phase("Rework");
-            log("Rework " + open_slots.len().to_string() + " change(s) once.");
+            log("Progress: Rework started for " + open_slots.len().to_string() + " change(s). Limit 15 minutes each.");
             let rework_jobs = [];
             for slot in open_slots {
                 let w = work[slot];
-                let rework_prompt = seat_rules("engineer") + "You are the Engineer. QA or Security rejected your commit. Fix that branch once. ";
+                let rework_prompt = tool_cap(40) + seat_rules("engineer") + "You are the Engineer. QA or Security rejected your commit. Fix that branch once. ";
                 rework_prompt += "Project directory: " + project_json + ". Edit files only under that directory. ";
                 rework_prompt += "Branch: " + w.branch + ". Previous sha: " + w.sha + ". ";
                 rework_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
@@ -486,6 +548,7 @@ while round < 2 {
                 });
             }
             let rework_results = parallel(rework_jobs);
+            report_panel("Rework", rework_results, 900);
             let ri = 0;
             for slot in open_slots {
                 if ri < rework_results.len() {
@@ -534,7 +597,8 @@ if releasing.len() > 0 && is_canned(ba) != true {
 if releasing.len() > 0 {
     for slot in releasing {
         let w = work[slot];
-        let merge_prompt = seat_rules("engineer") + "You are the Engineer carrying out the Chief's release. ";
+        log("Progress: Merge started for " + w.branch + ". Limit 4 minutes.");
+        let merge_prompt = tool_cap(8) + seat_rules("engineer") + "You are the Engineer carrying out the Chief's release. ";
         merge_prompt += "Merge branch " + w.branch + " into the current branch only if git rev-parse " + w.branch + " equals " + w.sha + ". ";
         merge_prompt += "Project directory: " + project_json + ". ";
         merge_prompt += "Use git merge --no-ff. Do not push. Do not rebase away the signed commit. ";
@@ -546,6 +610,7 @@ if releasing.len() > 0 {
             capability_mode: "all",
             output_schema: merge_schema,
         });
+        report_seat("Merge " + w.branch, mr, 240);
         if is_canned(mr) {
             work[slot].merged = false;
             work[slot].merge_evidence = "smoke path does not merge";
