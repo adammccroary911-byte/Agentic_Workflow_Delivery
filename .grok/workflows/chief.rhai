@@ -29,13 +29,14 @@ fn sha_ok(s) {
     true
 }
 
-fn verdict_ok(r, sha, round) {
+fn verdict_ok(r, sha, round, role) {
     if r == () || r.success != true || type_of(r.output) != "map" { return false; }
     if is_canned(r) { return round > 0; }
     if r.output.passed != true { return false; }
     if r.output.sha != sha { return false; }
     if type_of(r.output.evidence) != "string" { return false; }
     if r.output.evidence.len() < 20 { return false; }
+    if role == "security" && !r.output.evidence.contains("gitleaks: pass") { return false; }
     r.output.evidence.contains(sha)
 }
 
@@ -131,6 +132,7 @@ let brief_schema = #{
         "in_scope": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
         "out_of_scope": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
         "acceptance": #{ "type": "array", "maxItems": 8, "items": #{ "type": "string" } },
+        "diagram": #{ "type": "string" },
     },
 };
 let plan_schema = #{
@@ -148,6 +150,8 @@ let plan_schema = #{
                     "detail": #{ "type": "string" },
                     "crosses_boundary": #{ "type": "boolean" },
                     "acceptance": #{ "type": "array", "maxItems": 6, "items": #{ "type": "string" } },
+                    "files": #{ "type": "array", "maxItems": 12, "items": #{ "type": "string" } },
+                    "depends_on": #{ "type": "array", "maxItems": 3, "items": #{ "type": "integer" } },
                 },
             },
         },
@@ -220,7 +224,9 @@ ba_prompt += "Return a brief a Chief can split. summary is a few sentences. ";
 ba_prompt += "in_scope lists the user-visible outcomes this goal includes. ";
 ba_prompt += "out_of_scope lists nearby work this goal does not include. ";
 ba_prompt += "acceptance lists checks a QA engineer can run on the real app or the project's own test command. ";
-ba_prompt += "Each acceptance line names the action and the observable result. ";
+ba_prompt += "Each acceptance line is AC-n, a kind in brackets (happy, edge, error, run, persist, or security), the action, an arrow ->, and the observable result. ";
+ba_prompt += "Include at least one check that is not happy path: a bad input, a failure, how the app is started, or saved data. ";
+ba_prompt += "diagram is one mermaid flowchart body (no fences) of what the person does, what the computer does, and what is saved. ";
 ba_prompt += "An empty acceptance list is valid only after you have read the project and the goal has no behavior to exercise. ";
 let ba = agent(ba_prompt, #{
     label: "ba",
@@ -259,12 +265,18 @@ log("BA brief is in. Acceptance checks: " + acceptance.len().to_string());
 phase("Propose");
 let explanation = "";
 let diagram = "";
+let ba_diagram = "";
+if ba != () && type_of(ba.output) == "map" && type_of(ba.output.diagram) == "string" { ba_diagram = ba.output.diagram; }
 if is_canned(ba) {
     explanation = "Smoke proposal. One small change, then a check.";
     diagram = "flowchart TD\n  start[Start] --> done[Done]";
 } else {
     explanation = summary;
-    diagram = "flowchart TD\n  person[Person types a guess] --> program[Program checks the guess]\n  program --> saved[Game is saved in a local folder]\n  saved --> page[Page shows the word and a color]";
+    if ba_diagram != "" {
+        diagram = ba_diagram;
+    } else {
+        diagram = "flowchart TD\n  goal[The goal] --> brief[BA brief and checks]\n  brief --> build[Engineer changes]\n  build --> checks[QA and Security sign the commit]";
+    }
 }
 if is_canned(ba) != true {
     let proposal_gate = "1. Proposal. Resume to approve it. Stop the run to reject it.\n\n";
@@ -283,7 +295,9 @@ plan_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
 plan_prompt += "Return at most " + cap.to_string() + " changes. Each change is one Engineer, one commit, one pull-request-sized slice. ";
 plan_prompt += "title is short. detail says what to change and what to leave alone. ";
 plan_prompt += "crosses_boundary is true when the change crosses a function, module, or service boundary and an Architect must settle the call shape first. ";
-plan_prompt += "acceptance copies the brief checks this change must satisfy. ";
+plan_prompt += "acceptance copies the brief checks this change must satisfy. Every brief check belongs to one change. ";
+plan_prompt += "files lists every file the change may edit. A file belongs to one change only, unless that change depends on the other. ";
+plan_prompt += "depends_on lists the indexes (0-based) of earlier changes this one needs. Use it instead of copying another change's files. Independent changes leave it empty and build in parallel. ";
 plan_prompt += "Leave extra work out. A later run can take the rest.";
 let plan = agent(plan_prompt, #{
     label: "chief",
@@ -319,6 +333,14 @@ for c in raw_changes {
         if type_of(c) == "map" && type_of(c.title) == "string" && c.title != "" && type_of(c.detail) == "string" && c.detail != "" {
             let acc = [];
             if type_of(c.acceptance) == "array" { acc = c.acceptance; }
+            let files = [];
+            if type_of(c.files) == "array" { files = c.files; }
+            let deps = [];
+            if type_of(c.depends_on) == "array" {
+                for d in c.depends_on {
+                    if type_of(d) == "i64" && d >= 0 && d < seen { deps.push(d); }
+                }
+            }
             work.push(#{
                 slot: seen,
                 branch: "chief/c" + seen.to_string(),
@@ -326,6 +348,8 @@ for c in raw_changes {
                 detail: c.detail,
                 crosses_boundary: c.crosses_boundary == true,
                 acceptance: acc,
+                files: files,
+                deps: deps,
                 shape: "",
                 sha: "",
                 build_evidence: "",
@@ -405,37 +429,72 @@ if shape_jobs.len() > 0 {
 }
 
 phase("Build");
-let build_jobs = [];
-let build_slots = [];
-for w in work {
-    let shaped = w.crosses_boundary != true || w.shape != "";
-    if shaped {
-        build_slots.push(w.slot);
-        let build_prompt = tool_cap(40) + seat_rules("engineer") + "You are the Engineer. Implement one change on your own branch in this worktree. ";
-        build_prompt += "Project directory: " + project_json + ". Edit files only under that directory. ";
-        build_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
-        build_prompt += "Your change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
-        build_prompt += "Acceptance: " + json_encode(w.acceptance) + ". ";
-        if w.shape != "" { build_prompt += "Architect note: " + json_encode(w.shape) + ". Build to that note. "; }
-        build_prompt += "Branch name, already chosen by the Chief: " + w.branch + ". ";
-        build_prompt += "Create or check out that branch from current trunk. Commit the change there. ";
-        build_prompt += "Do not merge. Do not push. Do not edit trunk. ";
-        build_prompt += "Run the project's own check for the files you touched. ";
-        build_prompt += "sha must be the full git rev-parse HEAD of that branch after the commit. ";
-        build_prompt += "evidence must include the commit command's result and the check you ran. ";
-        build_prompt += "If you cannot commit, return an empty sha and say why in evidence. ";
-        build_prompt += "Also write .chief/c" + w.slot.to_string() + "/handoff.md with that sha and the check result.";
-        build_jobs.push(#{
-            prompt: build_prompt,
-            label: "engineer:" + w.branch,
-            capability_mode: "all",
-            isolation_worktree: true,
-            output_schema: build_schema,
-        });
+// Waves: a change builds once every change it depends on has a sha.
+// Changes in one wave run in parallel, each in its own worktree.
+let attempted = [];
+let wave = 0;
+while wave < 4 {
+    let build_jobs = [];
+    let build_slots = [];
+    let finished = attempted;
+    for w in work {
+        if !attempted.contains(w.slot) {
+            let shaped = w.crosses_boundary != true || w.shape != "";
+            let deps_ready = true;
+            let dep_failed = false;
+            let dep_branches = [];
+            for d in w.deps {
+                if work[d].sha == "" {
+                    deps_ready = false;
+                    if finished.contains(d) { dep_failed = true; }
+                } else {
+                    dep_branches.push(work[d].branch);
+                }
+            }
+            if !shaped || dep_failed {
+                attempted.push(w.slot);
+                if dep_failed { log(w.branch + " is not built. A change it depends on has no commit."); }
+            } else {
+                if deps_ready {
+                    attempted.push(w.slot);
+                    build_slots.push(w.slot);
+                    let build_prompt = tool_cap(40) + seat_rules("engineer") + "You are the Engineer. Implement one change on your own branch in this worktree. ";
+                    build_prompt += "Project directory: " + project_json + ". Edit files only under that directory. ";
+                    build_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
+                    build_prompt += "Your change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
+                    build_prompt += "Acceptance: " + json_encode(w.acceptance) + ". ";
+                    if w.files.len() > 0 {
+                        build_prompt += "Files you own: " + json_encode(w.files) + ". Edit only these. If you need another file, return an empty sha and say BLOCKED and the path in evidence. ";
+                    }
+                    if w.shape != "" { build_prompt += "Architect note: " + json_encode(w.shape) + ". Build to that note. "; }
+                    build_prompt += "Branch name, already chosen by the Chief: " + w.branch + ". ";
+                    if dep_branches.len() > 0 {
+                        build_prompt += "Create that branch from " + dep_branches[0] + ". ";
+                        if dep_branches.len() > 1 { build_prompt += "Then merge " + json_encode(dep_branches) + " into it. "; }
+                        build_prompt += "Their code is already there. Do not copy their files. ";
+                    } else {
+                        build_prompt += "Create or check out that branch from current trunk. ";
+                    }
+                    build_prompt += "Commit the change there with a subject and a body. ";
+                    build_prompt += "Do not merge. Do not push. Do not edit trunk. ";
+                    build_prompt += "Write tests for the acceptance checks this change covers. Run the project's own check before you return. If it fails, fix it, at most twice. ";
+                    build_prompt += "sha must be the full git rev-parse HEAD of that branch after the commit. ";
+                    build_prompt += "evidence must include the commit command's result and the check you ran. ";
+                    build_prompt += "If you cannot commit, return an empty sha and say why in evidence. ";
+                    build_prompt += "Also write .chief/c" + w.slot.to_string() + "/handoff.md with that sha and the check result.";
+                    build_jobs.push(#{
+                        prompt: build_prompt,
+                        label: "engineer:" + w.branch,
+                        capability_mode: "all",
+                        isolation_worktree: true,
+                        output_schema: build_schema,
+                    });
+                }
+            }
+        }
     }
-}
-if build_jobs.len() > 0 {
-    log("Chief order: Engineer. Build " + build_jobs.len().to_string() + " change(s) on the named branch. Done when the commit sha and the check result are returned. Limit 15 minutes each.");
+    if build_jobs.len() == 0 { break; }
+    log("Chief order: Engineer, wave " + (wave + 1).to_string() + ". Build " + build_jobs.len().to_string() + " change(s) on the named branch. Done when the commit sha and the check result are returned. Limit 15 minutes each.");
     let build_results = parallel(build_jobs);
     report_panel("Engineer", build_results, 900);
     let bi = 0;
@@ -488,6 +547,7 @@ if build_jobs.len() > 0 {
         }
         bi += 1;
     }
+    wave += 1;
 }
 
 let round = 0;
@@ -523,7 +583,9 @@ while round < 2 {
             sec_prompt += "Branch: " + w.branch + ". Commit sha: " + w.sha + ". ";
             sec_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
             sec_prompt += "Run git show and git diff for that sha. Look for secrets, auth gaps, data exposure, injection, and trust-boundary mistakes. ";
-            sec_prompt += "passed is true only when you found no issue of that kind on this diff. ";
+            sec_prompt += "Run gitleaks git --redact --log-opts=" + w.sha + "~1.." + w.sha + " on the project. Report findings as rule and file only. Never print a secret value. ";
+            sec_prompt += "evidence must contain the exact text gitleaks: pass, gitleaks: fail, or gitleaks: missing. ";
+            sec_prompt += "passed is true only when gitleaks passed and you found no issue of that kind on this diff. ";
             sec_prompt += "sha must echo the commit you reviewed. evidence must quote that sha and the diff command. ";
             sec_prompt += "If the sha is missing from the repo, passed is false. ";
             sec_prompt += "Also write .chief/c" + w.slot.to_string() + "/security.md with the same sha and diff command.";
@@ -548,7 +610,7 @@ while round < 2 {
         for slot in verify_slots {
             if vi < verify_results.len() {
                 let vr = verify_results[vi];
-                let passed = verdict_ok(vr, work[slot].sha, round);
+                let passed = verdict_ok(vr, work[slot].sha, round, verify_roles[vi]);
                 let ev = evidence_of(vr);
                 if is_canned(vr) { ev = "stub evidence " + work[slot].sha; }
                 if verify_roles[vi] == "qa" {
@@ -631,7 +693,15 @@ phase("Release");
 let releasing = [];
 for w in work {
     if w.qa_passed == true && w.sec_passed == true && sha_ok(w.sha) {
-        releasing.push(w.slot);
+        let deps_signed = true;
+        for d in w.deps {
+            if !releasing.contains(d) { deps_signed = false; }
+        }
+        if deps_signed {
+            releasing.push(w.slot);
+        } else {
+            log(w.branch + " is signed but a change it depends on is not. It stays unmerged.");
+        }
     }
 }
 
@@ -643,15 +713,17 @@ if releasing.len() > 0 && is_canned(ba) != true {
     await_user("user", gate);
 }
 
+let merge_stopped = false;
 if releasing.len() > 0 {
     for slot in releasing {
         let w = work[slot];
+        if merge_stopped { continue; }
         log("Chief order: merge " + w.branch + " with --no-ff only if git rev-parse matches the signed sha. Do not push. Limit 4 minutes.");
         let merge_prompt = tool_cap(8) + seat_rules("engineer") + "You are the Engineer carrying out the Chief's release. ";
         merge_prompt += "Merge branch " + w.branch + " into the current branch only if git rev-parse " + w.branch + " equals " + w.sha + ". ";
         merge_prompt += "Project directory: " + project_json + ". ";
         merge_prompt += "Use git merge --no-ff. Do not push. Do not rebase away the signed commit. ";
-        merge_prompt += "If the sha does not match, do not merge. ";
+        merge_prompt += "If the sha does not match, do not merge. On a conflict run git merge --abort and return merged false. ";
         merge_prompt += "merged is true only after that merge succeeds and HEAD contains " + w.sha + ". ";
         merge_prompt += "evidence includes the rev-parse output and the merge output.";
         let mr = agent(merge_prompt, #{
@@ -666,9 +738,35 @@ if releasing.len() > 0 {
         } else {
             if mr != () && mr.success == true && type_of(mr.output) == "map" && mr.output.merged == true && mr.output.sha == w.sha {
                 work[slot].merged = true;
+            } else {
+                merge_stopped = true;
+                log(w.branch + " did not merge. The Chief stops merging the rest.");
             }
             work[slot].merge_evidence = evidence_of(mr);
         }
+    }
+}
+
+// One check on the joined result, after the last merge.
+let integration = "";
+let any_merged = false;
+for w in work { if w.merged == true { any_merged = true; } }
+if any_merged {
+    log("Chief order: QA. Run the project's own check once on the merged HEAD. Limit 12 minutes.");
+    let int_prompt = tool_cap(12) + seat_rules("qa") + "Run the project's own check on the current HEAD after the merges. ";
+    int_prompt += "Project directory: " + project_json + ". Do not edit files. Do not push. ";
+    int_prompt += "sha is git rev-parse HEAD. passed is true only when the check passed. evidence has the sha, the command, and the result.";
+    let ir = agent(int_prompt, #{
+        label: "qa:integration",
+        capability_mode: "execute",
+        output_schema: verdict_schema,
+    });
+    report_seat("Integration check", ir, 720);
+    if ir != () && type_of(ir.output) == "map" && ir.output.passed == true {
+        integration = "passed. " + evidence_of(ir);
+    } else {
+        integration = "failed. " + evidence_of(ir);
+        await_user("user", "The merged HEAD failed the project check. Nothing was pushed. Resume to finish the report. Do not fix on trunk.");
     }
 }
 
@@ -702,6 +800,13 @@ for w in work {
         merged: w.merged,
     });
 }
+if integration != "" { lines += "## Integration check\n\n" + integration + "\n\n"; }
+lines += "## Release notes\n\n";
+for w in work {
+    if w.merged == true { lines += "- " + w.title + " (" + w.branch + " at " + w.sha.sub_string(0, 7) + ")\n"; }
+}
+if merged_n == 0 { lines += "- Nothing merged.\n"; }
+lines += "\n";
 if out_of_scope.len() > 0 {
     lines += "## Left out\n\n";
     for item in out_of_scope {

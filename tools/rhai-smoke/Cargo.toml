@@ -1,0 +1,10 @@
+[package]
+name = "rhai-smoke"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Runs .grok/workflows/chief.rhai against a scripted host. No model calls."
+
+[dependencies]
+rhai = { version = "1", features = ["serde"] }
+serde_json = "1"

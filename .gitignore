@@ -1,1 +1,4 @@
 .chief/
+.worktrees/
+tools/rhai-smoke/target/
+__pycache__/
