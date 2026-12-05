@@ -1,23 +1,57 @@
 # Agentic Workflow Delivery
 
-A Chief desk for shipping one goal. The Chief splits the work and releases the merge. The BA, the Architect, the Engineer, QA, and Security each hand one artifact up. A change merges only after QA and Security have both signed the same commit.
+A Chief desk you can install in Claude, Grok, Codex, Cursor, or any CLI that reads `SKILL.md` or `AGENTS.md`.
 
-The runnable workflow is [`.grok/workflows/chief.rhai`](.grok/workflows/chief.rhai). In Grok it is `/chief`.
+The Chief splits the goal and releases the merge. The BA, the Architect, the Engineer, QA, and Security each hand one artifact up. A change merges only after QA and Security have both signed the same commit.
+
+The seats live in [`skills/`](skills/). The contract is [`skills/chief/references/contract.md`](skills/chief/references/contract.md). Grok also has a runner at [`.grok/workflows/chief.rhai`](.grok/workflows/chief.rhai) that enforces the SHA gate.
 
 ## Seats
 
-| Seat | Owns | Hands up |
+| Seat | Skill | Hands up |
 |---|---|---|
-| Chief | The goal, the split, and the merge decision | The job and the release |
-| BA | What is in, what is out, and the checks that prove it | A brief |
-| Architect | Call shape, types, and the module that owns the behavior | A short note, and only when a change crosses a boundary |
-| Engineer | One change, one worktree, one branch (`chief/c0`, `chief/c1`, …) | A commit SHA |
-| QA | Proof that the BA's checks pass on that SHA | A pass or fail with the command and the result |
-| Security | Secrets, auth, data exposure, injection, and trust boundaries on that same SHA | A pass or fail with the diff command |
+| Chief | `/chief` | The split and the release. No product edits. |
+| BA | `/ba` | `.chief/brief.md` |
+| Architect | `/architect` | `.chief/cN/shape.md`, and only when a change crosses a boundary |
+| Engineer | `/engineer` | `.chief/cN/handoff.md` with the commit SHA on `chief/cN` |
+| QA | `/qa` | `.chief/cN/qa.md` for that SHA |
+| Security | `/security` | `.chief/cN/security.md` for that SHA |
 
-The Chief does not edit code. QA and Security do not share notes. Each verdict has to name the SHA it inspected. A new commit clears the old verdicts. There is one rework round. Green CI does not replace either verdict.
+QA and Security work apart. A verdict counts only when it quotes the SHA it ran. One rework, then stop. The user approves before merge. The desk does not push.
 
-A large goal stays inside a cap of 4 changes (default 3). Anything past the cap is left unscheduled for a later run. That split is the Lead seat: one Engineer per change, not a second planner.
+## Install
+
+From a clone:
+
+```sh
+git clone git@github.com:adammccroary911-byte/Agentic_Workflow_Delivery.git
+cd Agentic_Workflow_Delivery
+./install.sh all
+```
+
+`./install.sh` takes `claude`, `grok`, `codex`, `cursor`, `agents`, or `all`. It links the skills into that CLI's user skill directory. `agents` is `~/.agents/skills`, the shared location. `grok` also installs the workflow at `~/.grok/workflows/chief.rhai`.
+
+Opening this repo is enough for a CLI that reads project skills. The repo links `skills/` into `.claude/skills`, `.grok/skills`, `.codex/skills`, `.cursor/skills`, and `.agents/skills`. `AGENTS.md` points Codex and other agents at the Chief skill.
+
+Claude, from this repo as a marketplace:
+
+```text
+/plugin marketplace add adammccroary911-byte/Agentic_Workflow_Delivery
+/plugin install chief-desk@agentic-workflow-delivery
+```
+
+Cursor reads `.cursor-plugin/plugin.json`.
+
+## Run
+
+In the git repo you want changed:
+
+- Claude, Codex, or Cursor: `/chief` and the goal.
+- Grok: `/chief` with `{ "goal": "Add a health check to the API", "project": ".", "max_changes": 3 }`.
+
+`goal` is required. `project` is the only directory the Engineer may edit. `max_changes` is 1 to 4. The default is 3.
+
+Grok pauses after QA and Security sign. Resume merges those branches. Stop the run to leave them unmerged. Other CLIs ask in the Chief skill before merging.
 
 ## Flow
 
@@ -37,45 +71,6 @@ flowchart TD
     gate --> merge[Engineer merges that branch]
 ```
 
-## Install
-
-Copy the workflow into your user workflows so `/chief` works in every project:
-
-```sh
-mkdir -p ~/.grok/workflows
-cp .grok/workflows/chief.rhai ~/.grok/workflows/chief.rhai
-```
-
-Opening this repo as the workspace also registers `/chief`, because the file lives in `.grok/workflows/`.
-
-## Run
-
-Start Grok in the git repo you want changed, then run `/chief` with:
-
-```json
-{
-  "goal": "Add a health check to the API",
-  "project": ".",
-  "max_changes": 3
-}
-```
-
-`goal` is required. `project` is the only directory the Engineer may edit. `max_changes` is 1 to 4.
-
-The run pauses after QA and Security sign. Resume merges those branches into the current branch. Stop the run to leave them unmerged. The desk does not push.
-
-The report is written to the run scratch file `chief-report.md`.
-
-## What the script refuses
-
-- A brief with no summary.
-- A split with no usable change.
-- A boundary change whose Architect returned nothing. That change is not built.
-- A verdict that omits the SHA, uses a different SHA, or has no evidence.
-- A merge when `git rev-parse` on the branch is not the signed SHA.
-
-Worst case is 30 agents: the BA, the Chief, and up to 7 agents per change at the cap of 4.
-
 ## Check
 
-The workflow's canned-host smoke check completed one change as signed and unmerged. That check does not spawn live agents, and it does not merge.
+The Grok workflow's canned-host smoke check completes one change as signed and unmerged. That check does not spawn live agents, and it does not merge.

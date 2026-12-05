@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "agentic-workflow-delivery",
+  "description": "Chief desk for agentic delivery across coding CLIs.",
+  "owner": {
+    "name": "Adam McCroary"
+  },
+  "plugins": [
+    {
+      "name": "chief-desk",
+      "description": "Chief, BA, Architect, Engineer, QA, and Security. Merge only a commit both QA and Security signed.",
+      "source": "./",
+      "category": "development"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "chief-desk",
+  "displayName": "Chief desk",
+  "version": "0.1.0",
+  "description": "Deliver a goal through Chief, BA, Architect, Engineer, QA, and Security. A change merges only after QA and Security sign the same commit.",
+  "author": {
+    "name": "Adam McCroary"
+  },
+  "license": "MIT",
+  "keywords": ["chief", "delivery", "qa", "security", "workflow"],
+  "category": "developer-tools",
+  "tags": ["workflow", "review", "planning"],
+  "skills": "./skills/"
+}

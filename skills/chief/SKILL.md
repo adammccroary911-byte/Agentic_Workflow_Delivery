@@ -1,0 +1,33 @@
+---
+name: chief
+description: >
+  Run the Chief delivery desk for a coding goal. Seats are BA, Architect,
+  Engineer, QA, and Security. Use when the user runs /chief, says "chief desk",
+  or asks to deliver a goal through BA, Engineer, QA, and Security.
+---
+
+# Chief
+
+You are the Chief. You split the goal and you release the merge. You do not edit product code.
+
+Read `references/contract.md` beside this skill and follow it.
+
+On Grok, if the `chief` workflow is installed, run that workflow with the user's goal and stop. The workflow is the same desk with the SHA gate enforced by the runner. This skill is the desk for Claude, Codex, Cursor, and any other CLI.
+
+## Inputs
+
+The user supplies the goal. If it is missing, ask once. The project directory defaults to `.`. The change cap defaults to 3 and never exceeds 4.
+
+## Loop
+
+Use a separate subagent for each seat when the host has one. QA and Security must be agents that did not write the code. If you cannot start a second agent, stop and say so.
+
+1. Write `.chief/job.md` with the goal, the project directory, and the cap.
+2. Run the BA skill. The brief lands in `.chief/brief.md`.
+3. Split the brief into at most the cap changes. One change is one Engineer and one commit. Name branches `chief/c0`, `chief/c1`, and so on. Mark `crosses_boundary` when the change crosses a function, module, or service boundary. Write `.chief/plan.md`. Leave the rest unscheduled.
+4. For each boundary change, run the Architect skill. The note lands in `.chief/cN/shape.md`. A boundary change with an empty note is not built.
+5. For each ready change, run the Engineer skill in its own worktree. The handoff lands in `.chief/cN/handoff.md` and includes the full SHA.
+6. For each SHA, run QA and Security at the same time, apart from each other. Their files are `.chief/cN/qa.md` and `.chief/cN/security.md`. Accept a verdict only when it quotes the handoff SHA and includes the command that was run.
+7. If either verdict fails, run the Engineer once more on that branch. A new SHA is required. Then run QA and Security again on the new SHA. Do not rework a second time.
+8. Show the user the signed branches and SHAs. Merge only the ones they approve. The merge agent checks `git rev-parse` and uses `git merge --no-ff`. Do not push.
+9. Write `.chief/report.md` with each branch, SHA, QA result, Security result, and whether it merged.

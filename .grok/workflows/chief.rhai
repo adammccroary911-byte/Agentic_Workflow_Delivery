@@ -44,6 +44,13 @@ fn evidence_of(r) {
     r.output.evidence
 }
 
+fn seat_rules(seat) {
+    let p = "Follow the " + seat + " skill and the Chief desk contract in the chief skill at references/contract.md. ";
+    p += "Look in ./skills/, ~/.agents/skills/, ~/.claude/skills/, ~/.grok/skills/, ~/.codex/skills/, and ~/.cursor/skills/. ";
+    p += "Write this seat's artifact under .chief/ in the project. ";
+    p
+}
+
 let brief_schema = #{
     "type": "object",
     "required": ["summary", "in_scope", "out_of_scope", "acceptance"],
@@ -132,7 +139,7 @@ let goal_json = json_encode(goal);
 let project_json = json_encode(project);
 
 phase("Brief");
-let ba_prompt = "You are the BA on the Chief delivery desk. Read the project before you write. ";
+let ba_prompt = seat_rules("ba") + "You are the BA on the Chief delivery desk. Read the project before you write. ";
 ba_prompt += "Use read_file and grep under the project directory. Do not edit files. ";
 ba_prompt += "Project directory: " + project_json + ". ";
 ba_prompt += "Goal: " + goal_json + ". ";
@@ -141,7 +148,8 @@ ba_prompt += "in_scope lists the user-visible outcomes this goal includes. ";
 ba_prompt += "out_of_scope lists nearby work this goal does not include. ";
 ba_prompt += "acceptance lists checks a QA engineer can run on the real app or the project's own test command. ";
 ba_prompt += "Each acceptance line names the action and the observable result. ";
-ba_prompt += "An empty acceptance list is valid only after you have read the project and the goal has no behavior to exercise.";
+ba_prompt += "An empty acceptance list is valid only after you have read the project and the goal has no behavior to exercise. ";
+ba_prompt += "Also write the same brief to .chief/brief.md.";
 let ba = agent(ba_prompt, #{
     label: "ba",
     capability_mode: "read-only",
@@ -176,14 +184,14 @@ let brief_json = json_encode(brief);
 log("BA brief is in. Acceptance checks: " + acceptance.len().to_string());
 
 phase("Plan");
-let plan_prompt = "You are the Chief. You split work. You do not edit files. ";
+let plan_prompt = seat_rules("chief") + "You are the Chief. You split work. You do not edit product code. ";
 plan_prompt += "Read the project with read_file and grep under " + project_json + " before you split. ";
 plan_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
 plan_prompt += "Return at most " + cap.to_string() + " changes. Each change is one Engineer, one commit, one pull-request-sized slice. ";
 plan_prompt += "title is short. detail says what to change and what to leave alone. ";
 plan_prompt += "crosses_boundary is true when the change crosses a function, module, or service boundary and an Architect must settle the call shape first. ";
 plan_prompt += "acceptance copies the brief checks this change must satisfy. ";
-plan_prompt += "Leave extra work out. A later run can take the rest.";
+plan_prompt += "Leave extra work out. A later run can take the rest. Also write the split to .chief/plan.md.";
 let plan = agent(plan_prompt, #{
     label: "chief",
     capability_mode: "read-only",
@@ -253,12 +261,13 @@ let shape_slots = [];
 for w in work {
     if w.crosses_boundary == true {
         shape_slots.push(w.slot);
-        let shape_prompt = "You are the Architect. Settle the shape before anyone edits. Do not edit files. ";
+        let shape_prompt = seat_rules("architect") + "You are the Architect. Settle the shape before anyone edits. Do not edit product code. ";
         shape_prompt += "Read the project under " + project_json + " with read_file and grep. ";
         shape_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
         shape_prompt += "Brief: " + brief_json + ". ";
         shape_prompt += "shape names the caller, the callee, the types, and the module that owns the behavior. ";
-        shape_prompt += "Keep it short enough for one Engineer to build in one commit.";
+        shape_prompt += "Keep it short enough for one Engineer to build in one commit. ";
+        shape_prompt += "Also write the note to .chief/c" + w.slot.to_string() + "/shape.md.";
         shape_jobs.push(#{
             prompt: shape_prompt,
             label: "architect:" + w.branch,
@@ -298,7 +307,7 @@ for w in work {
     let shaped = w.crosses_boundary != true || w.shape != "";
     if shaped {
         build_slots.push(w.slot);
-        let build_prompt = "You are the Engineer. Implement one change on your own branch in this worktree. ";
+        let build_prompt = seat_rules("engineer") + "You are the Engineer. Implement one change on your own branch in this worktree. ";
         build_prompt += "Project directory: " + project_json + ". Edit files only under that directory. ";
         build_prompt += "Goal: " + goal_json + ". Brief: " + brief_json + ". ";
         build_prompt += "Your change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
@@ -310,7 +319,8 @@ for w in work {
         build_prompt += "Run the project's own check for the files you touched. ";
         build_prompt += "sha must be the full git rev-parse HEAD of that branch after the commit. ";
         build_prompt += "evidence must include the commit command's result and the check you ran. ";
-        build_prompt += "If you cannot commit, return an empty sha and say why in evidence.";
+        build_prompt += "If you cannot commit, return an empty sha and say why in evidence. ";
+        build_prompt += "Also write .chief/c" + w.slot.to_string() + "/handoff.md with that sha and the check result.";
         build_jobs.push(#{
             prompt: build_prompt,
             label: "engineer:" + w.branch,
@@ -349,7 +359,7 @@ while round < 2 {
     let verify_roles = [];
     for w in work {
         if w.sha != "" && (w.qa_passed != true || w.sec_passed != true) {
-            let qa_prompt = "You are QA. You did not write this change. Prove it on the running project or the project's own check. ";
+            let qa_prompt = seat_rules("qa") + "You are QA. You did not write this change. Prove it on the running project or the project's own check. ";
             qa_prompt += "Project directory: " + project_json + ". Do not edit project source. Do not merge or push. ";
             qa_prompt += "Branch: " + w.branch + ". Commit sha you must inspect: " + w.sha + ". ";
             qa_prompt += "Change: " + json_encode(w.title) + ". Acceptance: " + json_encode(w.acceptance) + ". ";
@@ -358,7 +368,8 @@ while round < 2 {
             qa_prompt += "Run the check from a worktree or checkout of that exact sha. ";
             qa_prompt += "passed is true only when every acceptance check you could run passed on that sha. ";
             qa_prompt += "sha must echo the commit you actually ran. evidence must include that sha, the command, and the result. ";
-            qa_prompt += "A missing check, a failed command, or a different sha is passed false.";
+            qa_prompt += "A missing check, a failed command, or a different sha is passed false. ";
+            qa_prompt += "Also write .chief/c" + w.slot.to_string() + "/qa.md with the same sha, command, and result.";
             verify_jobs.push(#{
                 prompt: qa_prompt,
                 label: "qa:" + w.branch,
@@ -369,14 +380,15 @@ while round < 2 {
             verify_slots.push(w.slot);
             verify_roles.push("qa");
 
-            let sec_prompt = "You are Security. You did not write this change. Review that commit's diff. ";
+            let sec_prompt = seat_rules("security") + "You are Security. You did not write this change. Review that commit's diff. ";
             sec_prompt += "Project directory: " + project_json + ". Do not edit project source. Do not merge or push. ";
             sec_prompt += "Branch: " + w.branch + ". Commit sha: " + w.sha + ". ";
             sec_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
             sec_prompt += "Run git show and git diff for that sha. Look for secrets, auth gaps, data exposure, injection, and trust-boundary mistakes. ";
             sec_prompt += "passed is true only when you found no issue of that kind on this diff. ";
             sec_prompt += "sha must echo the commit you reviewed. evidence must quote that sha and the diff command. ";
-            sec_prompt += "If the sha is missing from the repo, passed is false.";
+            sec_prompt += "If the sha is missing from the repo, passed is false. ";
+            sec_prompt += "Also write .chief/c" + w.slot.to_string() + "/security.md with the same sha and diff command.";
             verify_jobs.push(#{
                 prompt: sec_prompt,
                 label: "security:" + w.branch,
@@ -427,7 +439,7 @@ while round < 2 {
             let rework_jobs = [];
             for slot in open_slots {
                 let w = work[slot];
-                let rework_prompt = "You are the Engineer. QA or Security rejected your commit. Fix that branch once. ";
+                let rework_prompt = seat_rules("engineer") + "You are the Engineer. QA or Security rejected your commit. Fix that branch once. ";
                 rework_prompt += "Project directory: " + project_json + ". Edit files only under that directory. ";
                 rework_prompt += "Branch: " + w.branch + ". Previous sha: " + w.sha + ". ";
                 rework_prompt += "Change: " + json_encode(w.title) + ". Detail: " + json_encode(w.detail) + ". ";
@@ -435,7 +447,8 @@ while round < 2 {
                 rework_prompt += "Security passed: " + json_encode(w.sec_passed) + ". Security evidence: " + json_encode(w.sec_evidence) + ". ";
                 rework_prompt += "Check out " + w.branch + ", fix the finding, commit again. Do not merge. Do not push. ";
                 rework_prompt += "sha is the new full rev-parse HEAD. evidence includes the new check result. ";
-                rework_prompt += "A new commit is required. Returning the previous sha leaves the change unsigned.";
+                rework_prompt += "A new commit is required. Returning the previous sha leaves the change unsigned. ";
+                rework_prompt += "Rewrite .chief/c" + w.slot.to_string() + "/handoff.md with the new sha.";
                 rework_jobs.push(#{
                     prompt: rework_prompt,
                     label: "engineer:rework:" + w.branch,
@@ -493,7 +506,7 @@ if releasing.len() > 0 && is_canned(ba) != true {
 if releasing.len() > 0 {
     for slot in releasing {
         let w = work[slot];
-        let merge_prompt = "You are the Engineer carrying out the Chief's release. ";
+        let merge_prompt = seat_rules("engineer") + "You are the Engineer carrying out the Chief's release. ";
         merge_prompt += "Merge branch " + w.branch + " into the current branch only if git rev-parse " + w.branch + " equals " + w.sha + ". ";
         merge_prompt += "Project directory: " + project_json + ". ";
         merge_prompt += "Use git merge --no-ff. Do not push. Do not rebase away the signed commit. ";
