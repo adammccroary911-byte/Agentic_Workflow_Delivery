@@ -13,6 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SCRIPT = ROOT / ".grok" / "workflows" / "chief.rhai"
 WATCH = ROOT / "scripts" / "agent-watch.py"
+INSTALL = ROOT / "install.sh"
+AGENTS = ("chief", "ba", "architect", "engineer", "qa", "security")
+PHASES = ("Brief", "Propose", "Plan", "Shape", "Build", "Verify", "Rework", "Release")
 DOCS = [
     ROOT / "README.md",
     ROOT / "AGENTS.md",
@@ -84,6 +87,11 @@ def main():
         "every 2 minutes" not in docs and "every two minutes" not in docs,
     )
 
+    check_agents()
+    check_workflow(script)
+    check_install()
+    check_chief_instructions(script)
+    check_push_runs_harness()
     watch_progress_and_stall()
 
     if failures:
@@ -91,6 +99,115 @@ def main():
         return 1
     print("all checks passed")
     return 0
+
+
+def frontmatter(text):
+    if not text.startswith("---\n"):
+        return ""
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        return ""
+    return text[4:end]
+
+
+def check_agents():
+    for name in AGENTS:
+        path = ROOT / "skills" / name / "SKILL.md"
+        check("agent " + name + " has a skill file", path.is_file())
+        if not path.is_file():
+            continue
+        text = read(path)
+        meta = frontmatter(text)
+        check("agent " + name + " names itself", re.search(r"^name:\s*" + name + r"\s*$", meta, re.M) is not None)
+        description = re.search(r"^description:\s*(>\s*)?(.+)", meta, re.M | re.S)
+        check(
+            "agent " + name + " has a description",
+            description is not None and len(description.group(2).strip()) > 20,
+        )
+        check("agent " + name + " has instructions", len(text.split("---", 2)[-1].strip()) > 80)
+    chief = read(ROOT / "skills" / "chief" / "SKILL.md")
+    for name in AGENTS:
+        if name == "chief":
+            continue
+        check("Chief skill names the " + name + " agent", name in chief.lower() or name.capitalize() in chief or name.upper() in chief)
+
+
+def check_workflow(script):
+    check("workflow file is in place", SCRIPT.is_file() and script.startswith("let meta = #{"))
+    check("workflow name is chief", 'name: "chief"' in script)
+    for phase in PHASES:
+        check("workflow phase " + phase, 'title: "' + phase + '"' in script)
+    check("workflow orders each agent", all('seat == "' + name + '"' in script for name in AGENTS))
+    check("workflow has the three approval stops", script.count("await_user") >= 3)
+
+
+def check_install():
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp) / "home"
+        real = home / ".grok" / "skills" / "ba"
+        real.mkdir(parents=True)
+        (real / "keep.txt").write_text("real", encoding="utf-8")
+        env = os.environ.copy()
+        env["HOME"] = str(home)
+        bad = subprocess.run(
+            ["sh", str(INSTALL), "nope"],
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        check("install rejects an unknown name", bad.returncode != 0, bad.stderr.strip())
+        good = subprocess.run(
+            ["sh", str(INSTALL), "grok"],
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        check("install grok exits 0", good.returncode == 0, good.stderr.strip())
+        check(
+            "install does not replace a real directory",
+            (real / "keep.txt").is_file() and not real.is_symlink(),
+        )
+        for name in AGENTS:
+            link = home / ".grok" / "skills" / name
+            if name == "ba":
+                continue
+            check(
+                "install links the " + name + " agent",
+                link.is_symlink() and link.resolve() == (ROOT / "skills" / name).resolve(),
+                str(link),
+            )
+        copied = home / ".grok" / "workflows" / "chief.rhai"
+        check(
+            "install copies the workflow",
+            copied.is_file() and copied.read_text(encoding="utf-8") == read(SCRIPT),
+        )
+
+
+def check_chief_instructions(script):
+    chief = read(ROOT / "skills" / "chief" / "SKILL.md")
+    contract = read(ROOT / "skills" / "chief" / "references" / "contract.md")
+    check("Chief reads a finished result immediately", "Read the run status first." in chief)
+    check("Chief does not sleep for a fixed period", "Do not sleep for a fixed period" in chief)
+    check("Chief tells the watcher which file to read", "scripts/agent-watch.py" in chief)
+    check("Chief order names the task", "The Chief gave you this " in script)
+    check("contract says the Chief writes the order", "The Chief writes the order for each agent." in contract)
+    for name in AGENTS:
+        check(
+            "Chief order includes the " + name + " agent",
+            'seat == "' + name + '"' in script,
+        )
+
+
+def check_push_runs_harness():
+    workflow = ROOT / ".github" / "workflows" / "test-harness.yml"
+    check("push workflow file is in place", workflow.is_file())
+    if not workflow.is_file():
+        return
+    text = read(workflow)
+    check("push event runs the harness", "push:" in text and "python3 test_harness.py" in text)
+    check("pull request into main runs the harness", "pull_request:" in text and "main" in text)
 
 
 def write_run(root, phase, agent_id, quiet_s):
