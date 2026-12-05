@@ -2,7 +2,7 @@
 name: ba
 description: >
   Write the Chief desk brief: scope, out of scope, and acceptance checks.
-  Use when the Chief desk assigns the BA seat or the user runs /ba.
+  Use when the Chief gives the BA agent a BA task, or the user runs /ba.
 ---
 
 # BA

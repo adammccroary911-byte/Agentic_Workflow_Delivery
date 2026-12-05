@@ -4,11 +4,11 @@ A Chief desk you can install in Claude, Grok, Codex, Cursor, or any CLI that rea
 
 The Chief splits the goal and releases the merge. The BA, the Architect, the Engineer, QA, and Security each hand one artifact up. A change merges only after QA and Security have both signed the same commit.
 
-The seats live in [`skills/`](skills/). The contract is [`skills/chief/references/contract.md`](skills/chief/references/contract.md). Grok also has a runner at [`.grok/workflows/chief.rhai`](.grok/workflows/chief.rhai) that enforces the SHA gate.
+The agents live in [`skills/`](skills/). The contract is [`skills/chief/references/contract.md`](skills/chief/references/contract.md). Grok also has a runner at [`.grok/workflows/chief.rhai`](.grok/workflows/chief.rhai) that enforces the SHA gate.
 
-## Seats
+## Agents
 
-| Seat | Skill | Hands up |
+| Agent | Skill | Hands up |
 |---|---|---|
 | Chief | `/chief` | The split and the release. No product edits. |
 | BA | `/ba` | `.chief/brief.md` |
@@ -53,9 +53,9 @@ In the git repo you want changed:
 
 The Chief stops three times. Resume to approve. Stop the run to reject.
 
-You also get a progress line when each seat starts and when it finishes. If a seat returns nothing, or runs past its limit, the desk stops and says which seat stalled. Resume to continue. Stop the run to end it. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge.
+You also get a progress line when each agent starts and when it finishes. If an agent returns nothing, or runs past its limit, the desk stops and says which agent stalled. Resume to continue. Stop the run to end it. Limits are 6 minutes for the brief, 4 for the plan, 6 for an architect note, 15 for an engineer, 12 for QA or Security, and 4 for a merge.
 
-While a seat is still inside its work, the runner cannot speak. `scripts/desk-watch.py` covers that gap. Point it at the run's `state.json`. It prints a line every 2 minutes, and a `STALL` line if that seat's files do not change for 3 minutes.
+While an agent is still inside its work, the runner cannot speak. `scripts/desk-watch.py` covers that gap. Point it at the run's `state.json`. It prints a line every 2 minutes, and a `STALL` line if that agent's files do not change for 3 minutes.
 
 1. A short proposal and one flow diagram, before any plan or code.
 2. The work list, before any code.
@@ -74,10 +74,10 @@ flowchart TD
     you1 -->|Yes| plan[Chief lists the work]
     plan --> you2{2. You approve the list?}
     you2 -->|No| stop2[Desk stops]
-    you2 -->|Yes| order[Chief gives each seat a short order]
-    order --> build[That seat does only the order]
+    you2 -->|Yes| order[Chief gives each agent a short order]
+    order --> build[That agent does only the order]
     build --> packet{Chief accepts the packet?}
-    packet -->|No| once[Same seat gets one correction]
+    packet -->|No| once[Same agent gets one correction]
     once --> packet
     packet -->|Yes| check[QA and Security check the same commit]
     check --> you3{3. You approve the merge?}

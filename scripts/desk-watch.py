@@ -27,7 +27,7 @@ def latest_activity(state_path, state):
     for agent in state.get("agents") or []:
         if agent.get("state") != "running":
             continue
-        label = agent.get("label") or "seat"
+        label = agent.get("label") or "agent"
         running.append(label)
         folder = child_dir(state_path, agent.get("agent_id") or "")
         for name in ("events.jsonl", "chat_history.jsonl", "updates.jsonl"):
@@ -57,11 +57,11 @@ def main():
         phase = state.get("current_phase") or "unknown"
         status = state.get("status") or "unknown"
         running, activity = latest_activity(path, state)
-        seat = ", ".join(running) if running else "none"
+        running_agents = ", ".join(running) if running else "none"
         if phase != seen_phase or status != seen_status:
             print(
                 "Chief monitor: %s is %s in %s. Running: %s."
-                % (name, status, phase, seat),
+                % (name, status, phase, running_agents),
                 flush=True,
             )
             seen_phase = phase
@@ -72,14 +72,14 @@ def main():
             age = "no activity yet" if activity == 0 else "%ss since last activity" % int(now - activity)
             print(
                 "Chief monitor: %s still in %s. Running: %s. %s."
-                % (name, phase, seat, age),
+                % (name, phase, running_agents, age),
                 flush=True,
             )
             last_beat = now
         if status == "active" and running and activity > 0 and now - activity >= STALL_S and not stall_sent:
             print(
-                "STALL: Chief stopped %s seat %s. No change for %ss in %s."
-                % (name, seat, int(now - activity), phase),
+                "STALL: Chief stopped the %s agent %s. No change for %ss in %s."
+                % (name, running_agents, int(now - activity), phase),
                 flush=True,
             )
             stall_sent = True

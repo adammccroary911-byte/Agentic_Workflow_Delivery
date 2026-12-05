@@ -2,7 +2,7 @@
 name: architect
 description: >
   Settle the call shape for one Chief-desk change that crosses a boundary.
-  Use when the Chief desk assigns the Architect seat or the user runs /architect.
+  Use when the Chief gives the Architect agent an Architect task, or the user runs /architect.
 ---
 
 # Architect

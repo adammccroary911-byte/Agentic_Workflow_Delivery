@@ -2,7 +2,7 @@
 name: engineer
 description: >
   Implement one Chief-desk change on branch chief/cN and report the commit SHA.
-  Use when the Chief desk assigns the Engineer seat or the user runs /engineer.
+  Use when the Chief gives the Engineer agent an Engineer task, or the user runs /engineer.
 ---
 
 # Engineer

@@ -5,34 +5,34 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 CHOICE=${1:-all}
-SEATS="chief ba architect engineer qa security"
+AGENTS="chief ba architect engineer qa security"
 
-link_seats() {
+link_agents() {
   dest=$1
   mkdir -p "$dest"
-  for seat in $SEATS; do
-    target=$dest/$seat
+  for agent in $AGENTS; do
+    target=$dest/$agent
     if [ -e "$target" ] && [ ! -L "$target" ]; then
       echo "skip $target (already a real file or directory)"
       continue
     fi
-    ln -sfn "$ROOT/skills/$seat" "$target"
+    ln -sfn "$ROOT/skills/$agent" "$target"
     echo "linked $target"
   done
 }
 
 install_one() {
   case $1 in
-    claude) link_seats "${HOME}/.claude/skills" ;;
+    claude) link_agents "${HOME}/.claude/skills" ;;
     grok)
-      link_seats "${HOME}/.grok/skills"
+      link_agents "${HOME}/.grok/skills"
       mkdir -p "${HOME}/.grok/workflows"
       cp "$ROOT/.grok/workflows/chief.rhai" "${HOME}/.grok/workflows/chief.rhai"
       echo "installed ${HOME}/.grok/workflows/chief.rhai"
       ;;
-    codex) link_seats "${HOME}/.codex/skills" ;;
-    cursor) link_seats "${HOME}/.cursor/skills" ;;
-    agents) link_seats "${HOME}/.agents/skills" ;;
+    codex) link_agents "${HOME}/.codex/skills" ;;
+    cursor) link_agents "${HOME}/.cursor/skills" ;;
+    agents) link_agents "${HOME}/.agents/skills" ;;
     *)
       echo "usage: ./install.sh [claude|grok|codex|cursor|agents|all]" >&2
       exit 1

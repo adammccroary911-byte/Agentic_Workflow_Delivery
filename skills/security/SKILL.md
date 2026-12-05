@@ -2,7 +2,7 @@
 name: security
 description: >
   Review one Chief-desk commit for secrets, auth, data exposure, injection,
-  and trust boundaries. Use when the Chief desk assigns the Security seat
+  and trust boundaries. Use when the Chief gives the Security agent a Security task
   or the user runs /security.
 ---
 

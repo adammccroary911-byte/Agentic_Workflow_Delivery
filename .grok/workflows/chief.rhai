@@ -46,8 +46,8 @@ fn evidence_of(r) {
 }
 
 fn seat_rules(seat) {
-    let p = "Chief order. You are the " + seat + " seat. Do this order only. ";
-    p += "Do not read skill folders, the home folder, or another seat's notes. Do not search for instructions. The rules you need are in this order. ";
+    let p = "Chief order. You are the " + seat + " agent. The Chief gave you this " + seat + " task. Do this order only. ";
+    p += "Do not read skill folders, the home folder, or another agent's notes. Do not search for instructions. The rules you need are in this order. ";
     if seat == "ba" {
         p += "Return what is in scope, what is out of scope, and the acceptance checks. Each check is an action and a result a person can see. Do not edit product code. Do not write files. ";
     }

@@ -2,7 +2,7 @@
 name: qa
 description: >
   Prove one Chief-desk commit against the BA acceptance checks.
-  Use when the Chief desk assigns the QA seat or the user runs /qa.
+  Use when the Chief gives the QA agent a QA task, or the user runs /qa.
 ---
 
 # QA
