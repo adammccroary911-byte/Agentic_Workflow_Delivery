@@ -19,8 +19,8 @@ One FastAPI app serves the page and the JSON API. Rules are pure and unit-tested
 
 ## Acceptance
 
-- AC-1 to AC-4: tests/test_app.py
-- AC-5: tests/test_app.py::test_start_script
+- AC-1 to AC-4: tests/test_api.py
+- AC-5: tests/test_api.py::test_start_script
 
 ## Risks
 

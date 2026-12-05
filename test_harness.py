@@ -157,15 +157,15 @@ def checker(directory: Path, *args: str):
 MUTATIONS = [
     # (name, file, old, new, expected fail text)
     ("qa sha differs", "c0/qa.md", "sha: a0c1", "sha: ffff", "qa.md: sha differs"),
-    ("qa misses an AC row", "c0/qa.md", "| AC-3 | tests/test_app.py::test_letter_rejected | pass |\n", "", "AC-3 has no test row"),
+    ("qa misses an AC row", "c0/qa.md", "| AC-3 | tests/test_api.py::test_letter_rejected | pass |\n", "", "AC-3 has no test row"),
     ("qa pass with a failed row", "c0/qa.md", "test_win | pass", "test_win | fail", "verdict pass but AC-2"),
     ("security pass without gitleaks", "c1/security.md", "gitleaks: pass", "gitleaks: missing", "needs gitleaks: pass"),
     ("brief is happy path only", "brief.md", ["[error]", "[persist]", "[run]"], "[happy]", "every check is happy path"),
     ("acceptance line has no arrow", "brief.md", "-> status won", "status won", "acceptance line not"),
     ("file shared without depends_on", "plan.md", "| c1 | Containerfile | engineer | Containerfile, .dockerignore | c0 |",
      "| c1 | Containerfile | engineer | Containerfile, app.py | - |", "app.py is in c0 and c1"),
-    ("dependency cycle", "plan.md", "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_app.py | - |",
-     "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_app.py | c2 |", "cycle"),
+    ("dependency cycle", "plan.md", "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_api.py | - |",
+     "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_api.py | c2 |", "cycle"),
     ("AC not covered by a package", "plan.md", "| AC-6 |", "| AC-1 |", "not covered: AC-6"),
     ("handoff edits outside its package", "c1/handoff.md", "files: Containerfile, .dockerignore", "files: Containerfile, app.py", "outside the package"),
     ("short sha in handoff", "c2/handoff.md", "sha: c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1", "sha: c2e3f4a", "not a full 40-char sha"),
