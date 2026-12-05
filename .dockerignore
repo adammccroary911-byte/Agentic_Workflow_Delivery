@@ -3,3 +3,4 @@
 .worktrees
 tools/rhai-smoke/target
 **/__pycache__
+.env*
