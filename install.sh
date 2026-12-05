@@ -3,7 +3,7 @@
 # Usage: ./install.sh [claude|grok|codex|cursor|agents|all]
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 CHOICE=${1:-all}
 AGENTS="chief ba architect engineer qa security"
 
