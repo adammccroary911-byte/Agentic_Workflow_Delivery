@@ -16,6 +16,8 @@ RUN apt-get update \
  && tar -xzf /tmp/gl.tgz -C /usr/local/bin gitleaks \
  && rm /tmp/gl.tgz \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+COPY requirements-dev.txt /tmp/requirements-dev.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt
 RUN useradd --create-home --uid 10001 desk
 COPY --from=smoke /src/target/release/rhai-smoke /usr/local/bin/rhai-smoke
 WORKDIR /home/desk/repo
