@@ -11,7 +11,7 @@ date: <YYYY-MM-DD>
 
 ## Changes
 
-- <change title> (chief/<changeN> at <short sha>)
+- <change title> (feature/<id>-<slug> at <short sha>)
 
 ## Checks
 

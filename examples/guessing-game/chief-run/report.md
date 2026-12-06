@@ -8,9 +8,9 @@ status: released
 
 | change | sha | qa | security | merged |
 |---|---|---|---|---|
-| chief/change0 | a0c1d2e | pass | pass | yes |
-| chief/change1 | b1d2e3f | pass | pass | yes |
-| chief/change2 | c2e3f4a | pass | pass | yes |
+| feature/c0-game-store-page-and-tests | a0c1d2e | pass | pass | yes |
+| feature/c1-containerfile | b1d2e3f | pass | pass | yes |
+| feature/c2-ci-pipelines | c2e3f4a | pass | pass | yes |
 
 ## Escalations
 

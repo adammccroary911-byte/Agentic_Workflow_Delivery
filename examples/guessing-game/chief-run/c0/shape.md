@@ -1,5 +1,5 @@
 ---
-change: change0
+change: c0
 status: accepted
 owner_module: game.py
 caller: app.py create_guess

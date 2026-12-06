@@ -235,11 +235,12 @@ fn main() {
             need(status == "released", &format!("live run ends released, got {} ({})", status, summary));
             need(host.gates.len() == 3, &format!("three stops, got {}", host.gates.len()));
             need(host.gates.first().map_or(false, |g| g.contains("Probe calls /health")), "proposal uses the BA diagram");
-            let change0 = host.labels.iter().position(|l| l == "engineer:chief/change0");
-            let change1 = host.labels.iter().position(|l| l == "engineer:chief/change1");
-            need(change0.is_some() && change1.is_some() && change0 < change1, "change1 builds after change0");
-            need(host.logs.iter().any(|l| l.contains("wave 2")), "change1 builds in wave 2");
-            need(host.labels.iter().any(|l| l == "architect:chief/change1"), "boundary change gets an Architect");
+            let change0 = host.labels.iter().position(|l| l == "engineer:feature/c0-health-route");
+            let change1 = host.labels.iter().position(|l| l == "engineer:feature/c1-start-script-probes-health");
+            need(change0.is_some() && change1.is_some() && change0 < change1, "c1 builds after c0");
+            need(host.logs.iter().any(|l| l.contains("branch feature/c0-health-route")), "status log names the branch");
+            need(host.logs.iter().any(|l| l.contains("wave 2")), "c1 builds in wave 2");
+            need(host.labels.iter().any(|l| l == "architect:feature/c1-start-script-probes-health"), "boundary change gets an Architect");
             need(host.labels.iter().any(|l| l == "qa:integration"), "merged HEAD gets one integration check");
             need(summary.starts_with("2 merged"), &format!("both changes merge, got {}", summary));
         }

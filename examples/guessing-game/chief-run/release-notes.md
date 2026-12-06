@@ -11,9 +11,9 @@ You can play a 1 to 100 guessing game in the browser. Games are saved locally. C
 
 ## Changes
 
-- Game, store, page, and tests (chief/change0 at a0c1d2e)
-- Containerfile (chief/change1 at b1d2e3f)
-- CI pipelines (chief/change2 at c2e3f4a)
+- Game, store, page, and tests (feature/c0-game-store-page-and-tests at a0c1d2e)
+- Containerfile (feature/c1-containerfile at b1d2e3f)
+- CI pipelines (feature/c2-ci-pipelines at c2e3f4a)
 
 ## Checks
 
