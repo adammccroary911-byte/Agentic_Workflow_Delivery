@@ -1,5 +1,5 @@
 ---
-change: <changeN>
+change: <id>
 verdict: <pass or fail>
 sha: <same sha as handoff.md>
 diff_command: git show <sha>

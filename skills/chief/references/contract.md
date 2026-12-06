@@ -12,12 +12,12 @@ The agents are Chief, BA, Architect, Engineer, QA, and Security. The Chief gives
 - The Chief waits a third time before a merge. The Chief does not edit product code.
 - The BA writes what is in scope, what is out of scope, and the acceptance checks. Each check has an id, a kind, an action, and a result. At least one check covers a bad input, a failure, a launch, or saved data. The BA does not edit product code.
 - The Architect writes the call shape, the types, and the owning module as a short ADR when a change crosses a boundary. The Architect does not edit product code.
-- The Engineer implements one change on the branch the Chief names (`chief/change0`, `chief/change1`, …), in its own worktree, commits, and reports the full SHA. A change with `depends_on` branches from that dependency's branch. The Engineer writes the handoff and the PR description. The Engineer does not merge or push until the Chief releases that SHA.
+- The Engineer implements one change on the branch the Chief names (`feature/c0-<slug>`, `feature/c1-<slug>`, …), in its own worktree, commits, and reports the full SHA. A change with `depends_on` branches from that dependency's branch. The Engineer writes the handoff and the PR description. The Engineer does not merge or push until the Chief releases that SHA.
 - QA proves the BA's checks on that SHA and records the command and the result, one row per acceptance id. QA does not edit product source.
 - Security runs `scripts/security_gate.sh BASE SHA` and reviews that SHA's diff for secrets, auth, data exposure, injection, and trust boundaries. A pass needs `gitleaks: pass`. A missing gitleaks escalates. Security does not edit product source.
 - QA and Security work apart. A verdict counts only when it quotes the SHA it actually ran against.
 - A new commit clears the old verdicts. One rework, then stop.
-- The Chief asks the user before any merge. Merge with `git merge --no-ff` only when `git rev-parse` of the branch equals the signed SHA. Do not push.
+- The Chief asks the user before any merge. Merge with `git merge --no-ff` only when `git rev-parse` of the branch for that package id equals the signed SHA. Do not push.
 - Shared state is the `.chief/` directory in the project. The cap is 4 changes. The default is 3.
 - Every agent runs the checker for its stage before it returns, fixes at most twice, and returns the remaining fail lines. Stages, exit checks, and when to escalate are in `stages.md`. Parallel work follows `fan-out.md`.
 - The Chief writes `release-notes.md` and `report.md` at release. Nothing is pushed or deployed by the team.

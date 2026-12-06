@@ -3,7 +3,7 @@
 
 Usage: check_artifacts.py [--dir .chief] STAGE [CHANGE]
 STAGE is intake, brief, plan, shape, build, verify, release, or all.
-CHANGE is change0, change1, ... and is needed for shape, build, and verify.
+CHANGE is c0, c1, ... and is needed for shape, build, and verify.
 Prints "ok STAGE" and exits 0, or prints one "fail ..." line per problem
 and exits 1. Exit 2 is a usage error.
 """
@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
+PKG = re.compile(r"^c\d+$")
+SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 AC_LINE = re.compile(r"^- (AC-\d+) \[(happy|edge|error|run|persist|security)\] (.+?) -> (.+)$")
 PLACEHOLDER = re.compile(r"<[a-z][a-z _-]*>|\bTODO\b|\bTBD\b")
 KINDS_NOT_HAPPY = {"edge", "error", "run", "persist", "security"}
@@ -104,15 +106,27 @@ def plan(r: Report, d: Path) -> dict[str, dict]:
     f, s = got
     r.need(f.get("fan_out") in ("parallel", "serial"), "fail plan.md: fan_out is parallel or serial")
     pkgs: dict[str, dict] = {}
+    slugs: dict[str, str] = {}
     for line in s.get("packages", "").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) != 7 or not re.match(r"^change\d+$", cells[0]):
+        if not cells or not PKG.match(cells[0]):
             continue
-        pid, title, owner, files, deps, boundary, acs = cells
+        pid = cells[0]
+        if len(cells) != 8 or not cells[7]:
+            r.fails.append(f"fail plan.md: {pid} missing slug")
+            continue
+        pid, title, owner, files, deps, boundary, acs, slug = cells
+        if not SLUG.match(slug) or not 3 <= len(slug) <= 30:
+            r.fails.append(f"fail plan.md: {pid} slug is invalid")
+            continue
+        if slug in slugs:
+            r.fails.append(f"fail plan.md: {pid} duplicates slug {slug}")
+        else:
+            slugs[slug] = pid
         pkgs[pid] = {
             "title": title, "owner": owner, "files": as_list(files),
             "deps": [x for x in as_list(deps) if x != "-"], "boundary": boundary == "yes",
-            "acs": as_list(acs),
+            "acs": as_list(acs), "slug": slug,
         }
     r.need(1 <= len(pkgs) <= 4, f"fail plan.md: {len(pkgs)} packages; 1 to 4 allowed")
     owners: dict[str, str] = {}
@@ -165,11 +179,12 @@ def handoff(r: Report, d: Path, cid: str, pkgs: dict[str, dict]):
         return None
     f = got[0]
     r.need(bool(SHA.match(f.get("sha", ""))), "fail handoff.md: sha is not a full 40-char sha")
-    r.need(f.get("branch") == "chief/" + cid, f"fail handoff.md: branch is chief/{cid}")
     r.need(f.get("result") == "pass", "fail handoff.md: result is not pass")
     r.need(f.get("self_verify") == "pass", "fail handoff.md: self_verify is not pass")
     pkg = pkgs.get(cid)
     if r.need(pkg is not None, f"fail plan.md: no package {cid}") and pkg:
+        expected = "feature/" + cid + "-" + pkg["slug"]
+        r.need(f.get("branch") == expected, f"fail handoff.md: branch is not {expected}")
         extra = [x for x in as_list(f.get("files", "")) if x not in pkg["files"]]
         r.need(not extra, f"fail handoff.md: edited files outside the package: {', '.join(extra)}")
     load(r, d / cid / "pr.md", ("change", "sha"), ("summary", "changes", "acceptance", "risks", "rollback"))
@@ -256,7 +271,7 @@ def main(argv: list[str]) -> int:
     stage = argv[0]
     cid = argv[1] if len(argv) > 1 else None
     if stage in ("shape", "build", "verify") and cid is None:
-        print("usage: " + stage + " needs a change id such as change0")
+        print("usage: " + stage + " needs a change id such as c0")
         return 2
     fails = run(stage, cid, d)
     for line in fails:

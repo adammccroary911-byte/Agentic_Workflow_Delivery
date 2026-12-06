@@ -8,7 +8,7 @@ status: <released, signed, or blocked>
 
 | change | sha | qa | security | merged |
 |---|---|---|---|---|
-| chief/<changeN> | <short sha> | <pass> | <pass> | <yes or no> |
+| feature/<id>-<slug> | <short sha> | <pass> | <pass> | <yes or no> |
 
 ## Escalations
 

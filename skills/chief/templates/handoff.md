@@ -1,6 +1,6 @@
 ---
-change: <changeN>
-branch: chief/<changeN>
+change: <id>
+branch: feature/<id>-<slug>
 base: <trunk sha the branch started from>
 sha: <full git rev-parse HEAD>
 check: <command>

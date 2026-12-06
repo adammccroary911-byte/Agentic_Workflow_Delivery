@@ -30,7 +30,7 @@ What happens:
 1. The Chief writes `.chief/job.md`. The BA writes `.chief/brief.md` with numbered acceptance checks.
 2. Stop 1. The Chief shows a plain proposal and one diagram. Say yes to continue.
 3. Stop 2. The Chief shows the work packages, their files, and whether they run in parallel. Say yes to build.
-4. Each Engineer works in `.worktrees/changeN` on `chief/changeN`, runs the project check, and self-verifies with the checker before handing off.
+4. Each Engineer works in `.worktrees/cN` on `feature/cN-<slug>`, runs the project check, and self-verifies with the checker before handing off.
 5. QA and Security check the same SHA, apart from each other. Security runs gitleaks.
 6. Stop 3. The Chief lists the signed SHAs. Say yes to merge. The team merges with `--no-ff`, runs the project check once on the result, and writes release notes. It never pushes.
 
@@ -49,10 +49,10 @@ Claude, from this repo as a marketplace:
 |---|---|---|---|
 | Chief | `/chief` | `job.md`, `plan.md`, `release-notes.md`, `report.md` | checker `intake`, `plan`, `release` |
 | BA | `/ba` | `.chief/brief.md` | checker `brief` |
-| Architect | `/architect` | `.chief/changeN/shape.md` (ADR), only for a boundary change | checker `shape changeN` |
-| Engineer | `/engineer` | commit on `chief/changeN`, `.chief/changeN/handoff.md`, `.chief/changeN/pr.md` | checker `build changeN` |
-| QA | `/qa` | `.chief/changeN/qa.md` for that SHA | checker `verify changeN` |
-| Security | `/security` | `.chief/changeN/security.md` for that SHA, with gitleaks | checker `verify changeN` |
+| Architect | `/architect` | `.chief/cN/shape.md` (ADR), only for a boundary change | checker `shape cN` |
+| Engineer | `/engineer` | commit on `feature/cN-<slug>`, `.chief/cN/handoff.md`, `.chief/cN/pr.md` | checker `build cN` |
+| QA | `/qa` | `.chief/cN/qa.md` for that SHA | checker `verify cN` |
+| Security | `/security` | `.chief/cN/security.md` for that SHA, with gitleaks | checker `verify cN` |
 
 QA and Security work apart. A verdict counts only when it quotes the SHA it ran. One rework, then escalate. The user approves before merge. The team does not push.
 
