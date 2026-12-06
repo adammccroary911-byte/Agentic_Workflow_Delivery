@@ -1,4 +1,4 @@
-# Chief desk contract
+# Chief team contract
 
 The agents are Chief, BA, Architect, Engineer, QA, and Security. The Chief gives each agent its task.
 
@@ -20,4 +20,4 @@ The agents are Chief, BA, Architect, Engineer, QA, and Security. The Chief gives
 - The Chief asks the user before any merge. Merge with `git merge --no-ff` only when `git rev-parse` of the branch equals the signed SHA. Do not push.
 - Shared state is the `.chief/` directory in the project. The cap is 4 changes. The default is 3.
 - Every agent runs the checker for its stage before it returns, fixes at most twice, and returns the remaining fail lines. Stages, exit checks, and when to escalate are in `stages.md`. Parallel work follows `fan-out.md`.
-- The Chief writes `release-notes.md` and `report.md` at release. Nothing is pushed or deployed by the desk.
+- The Chief writes `release-notes.md` and `report.md` at release. Nothing is pushed or deployed by the team.

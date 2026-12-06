@@ -1,6 +1,6 @@
 let meta = #{
     name: "chief",
-    description: "Deliver a goal through a Chief desk. Propose in plain language with a flow diagram and wait for approval before planning, before code, and before merge.",
+    description: "Deliver a goal through the Chief team. Propose in plain language with a flow diagram and wait for approval before planning, before code, and before merge.",
     when_to_use: "Use when a coding goal should be proposed in plain language, approved, then built and released only after QA and Security sign the same commit.",
     phases: [
         #{ title: "Brief", detail: "BA writes scope and acceptance" },
@@ -193,7 +193,7 @@ let merge_schema = #{
 
 let goal = if args == () { () } else { args.goal };
 if goal == () || goal == "" {
-    pause("verification", "Pass args.goal — the outcome the desk should deliver. Optional args.project is the directory engineers may edit. Optional args.max_changes is 1 to 4.");
+    pause("verification", "Pass args.goal — the outcome the team should deliver. Optional args.project is the directory engineers may edit. Optional args.max_changes is 1 to 4.");
 }
 
 let project = ".";
@@ -216,7 +216,7 @@ let project_json = json_encode(project);
 
 phase("Brief");
 log("Chief order: BA. Read only the project directory. Return scope and acceptance. Do not write product code. Limit 6 minutes.");
-let ba_prompt = tool_cap(8) + seat_rules("ba") + "You are the BA on the Chief delivery desk. Read the project before you write. ";
+let ba_prompt = tool_cap(8) + seat_rules("ba") + "You are the BA on the Chief team. Read the project before you write. ";
 ba_prompt += "Use read_file and grep only inside the project directory. Do not list parent folders. Do not edit files. Do not write files. The return value is the brief. ";
 ba_prompt += "Project directory: " + project_json + ". ";
 ba_prompt += "Goal: " + goal_json + ". ";
@@ -370,7 +370,7 @@ if work.len() == 0 {
     complete(#{ status: "blocked", stage: "plan", summary: "Chief split produced no usable change.", brief: brief });
 }
 if dropped > 0 {
-    log("Chief desk kept " + work.len().to_string() + " changes and left " + dropped.to_string() + " unscheduled.");
+    log("Chief team kept " + work.len().to_string() + " changes and left " + dropped.to_string() + " unscheduled.");
 }
 if is_canned(ba) != true {
     let list_gate = "2. Work list. Resume to let the Engineers build these changes. Stop the run to reject them.\n\n";
@@ -770,7 +770,7 @@ if any_merged {
     }
 }
 
-let lines = "# Chief desk\n\n";
+let lines = "# Chief team\n\n";
 lines += "Goal: " + goal + "\n\n";
 lines += "Project: " + project + "\n\n";
 lines += "## Brief\n\n" + summary + "\n\n";

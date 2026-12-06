@@ -83,6 +83,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image (local tag, never pushed)
-        run: podman build -f Containerfile -t localhost/chief-desk:ci .
+        run: podman build -f Containerfile -t localhost/chief-team:ci .
       - name: Run the harness in the image
-        run: podman run --rm --network none localhost/chief-desk:ci
+        run: podman run --rm --network none localhost/chief-team:ci

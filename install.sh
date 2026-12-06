@@ -1,5 +1,5 @@
 #!/bin/sh
-# Link the Chief desk into a CLI's skill directory.
+# Link the Chief team into a CLI's skill directory.
 # Usage: ./install.sh [claude|grok|codex|cursor|agents|all]
 set -eu
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Chief desk handoff files. Stdlib only. No model calls.
+"""Check Chief team handoff files. Stdlib only. No model calls.
 
 Usage: check_artifacts.py [--dir .chief] STAGE [CHANGE]
 STAGE is intake, brief, plan, shape, build, verify, release, or all.

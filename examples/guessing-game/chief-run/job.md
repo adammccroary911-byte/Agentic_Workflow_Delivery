@@ -10,7 +10,7 @@ mode: supervised
 
 ## Problem
 
-Adam wants a small, real project to prove the desk end to end. Today there is an empty repository.
+Adam wants a small, real project to prove the plan end to end. Today there is an empty repository.
 
 ## Outcome
 

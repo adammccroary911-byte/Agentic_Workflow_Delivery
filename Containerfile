@@ -1,4 +1,4 @@
-# Test image for the Chief desk. Builds the workflow smoke runner, then runs
+# Test image for the Chief team. Builds the workflow smoke runner, then runs
 # python3 test_harness.py as a non-root user. Local only: never pushed.
 FROM docker.io/library/rust:1.100-slim-bookworm AS smoke
 WORKDIR /src
@@ -18,11 +18,11 @@ RUN apt-get update \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 COPY requirements-dev.txt /tmp/requirements-dev.txt
 RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt
-RUN useradd --create-home --uid 10001 desk
+RUN useradd --create-home --uid 10001 runner
 COPY --from=smoke /src/target/release/rhai-smoke /usr/local/bin/rhai-smoke
-WORKDIR /home/desk/repo
-COPY --chown=desk:desk . .
-USER desk
+WORKDIR /home/runner/repo
+COPY --chown=runner:runner . .
+USER runner
 ENV RHAI_SMOKE=/usr/local/bin/rhai-smoke \
     REQUIRE_RHAI_SMOKE=1 \
     REQUIRE_GITLEAKS=1 \

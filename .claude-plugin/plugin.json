@@ -1,5 +1,5 @@
 {
-  "name": "chief-desk",
+  "name": "chief-team",
   "description": "Deliver a goal through Chief, BA, Architect, Engineer, QA, and Security. A change merges only after QA and Security sign the same commit.",
   "version": "0.2.0",
   "author": {

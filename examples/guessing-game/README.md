@@ -1,6 +1,6 @@
 # Worked example: the guessing game
 
-This is one full desk run, stage by stage, for the goal "Build a 1 to 100 guessing game in the browser with saved games, a container image, and CI". It replays Adam's first run in `guessing_game_agentic_pipeline` with the upgraded desk. The SHAs are illustrative.
+This is one full plan, stage by stage, for the goal "Build a 1 to 100 guessing game in the browser with saved games, a container image, and CI". It replays Adam's first run in `guessing_game_agentic_pipeline` with the upgraded team. The SHAs are illustrative.
 
 The files in `chief-run/` are what the agents leave in `.chief/` in a real project. The folder has another name here because `.chief/` is ignored by git.
 

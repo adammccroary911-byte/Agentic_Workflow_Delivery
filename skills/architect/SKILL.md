@@ -1,7 +1,7 @@
 ---
 name: architect
 description: >
-  Settle the call shape for one Chief-desk change that crosses a boundary.
+  Settle the call shape for one Chief-team change that crosses a boundary.
   Use when the Chief gives the Architect agent an Architect task, or the user runs /architect.
 ---
 

@@ -1,6 +1,6 @@
 # Agentic Workflow Delivery
 
-A Chief desk you can install in Claude, Grok, Codex, Cursor, or any CLI that reads `SKILL.md` or `AGENTS.md`. It takes an engineering problem from intake to release notes: intake, requirements, design, build, test, security, PR description, release.
+A Chief team you can install in Claude, Grok, Codex, Cursor, or any CLI that reads `SKILL.md` or `AGENTS.md`. The team is Chief, BA, Architect, Engineer, QA, and Security. The plan takes an engineering problem from intake to release notes: brief, propose, plan, shape, build, verify, and release.
 
 The Chief splits the goal and releases the merge. The BA, the Architect, the Engineer, QA, and Security each hand one short file up. Each file has fixed fields, and a checker decides when a stage is done. A change merges only after QA and Security have both signed the same commit and gitleaks has passed.
 
@@ -32,7 +32,7 @@ What happens:
 3. Stop 2. The Chief shows the work packages, their files, and whether they run in parallel. Say yes to build.
 4. Each Engineer works in `.worktrees/cN` on `chief/cN`, runs the project check, and self-verifies with the checker before handing off.
 5. QA and Security check the same SHA, apart from each other. Security runs gitleaks.
-6. Stop 3. The Chief lists the signed SHAs. Say yes to merge. The desk merges with `--no-ff`, runs the project check once on the result, and writes release notes. It never pushes.
+6. Stop 3. The Chief lists the signed SHAs. Say yes to merge. The team merges with `--no-ff`, runs the project check once on the result, and writes release notes. It never pushes.
 
 You need git, Python 3.10 or later, and gitleaks on your PATH. Without gitleaks, Security fails closed and the Chief asks you what to do.
 
@@ -40,7 +40,7 @@ Claude, from this repo as a marketplace:
 
 ```text
 /plugin marketplace add adammccroary911-byte/Agentic_Workflow_Delivery
-/plugin install chief-desk@agentic-workflow-delivery
+/plugin install chief-team@agentic-workflow-delivery
 ```
 
 ## Agents
@@ -54,7 +54,7 @@ Claude, from this repo as a marketplace:
 | QA | `/qa` | `.chief/cN/qa.md` for that SHA | checker `verify cN` |
 | Security | `/security` | `.chief/cN/security.md` for that SHA, with gitleaks | checker `verify cN` |
 
-QA and Security work apart. A verdict counts only when it quotes the SHA it ran. One rework, then escalate. The user approves before merge. The desk does not push.
+QA and Security work apart. A verdict counts only when it quotes the SHA it ran. One rework, then escalate. The user approves before merge. The team does not push.
 
 ## Install
 
@@ -83,10 +83,10 @@ flowchart TD
     intake --> ba[BA writes checks AC-1, AC-2, ...]
     ba --> proposal[1. Proposal and a flow diagram]
     proposal --> you1{You approve?}
-    you1 -->|No| stop1[Desk stops]
+    you1 -->|No| stop1[Team stops]
     you1 -->|Yes| plan[Chief lists packages, files, and depends_on]
     plan --> you2{2. You approve the list?}
-    you2 -->|No| stop2[Desk stops]
+    you2 -->|No| stop2[Team stops]
     you2 -->|Yes| shape[Architect ADR for boundary changes]
     shape --> build[Engineers build each wave in its own worktree]
     build --> self[Each agent self-verifies with the checker]
@@ -121,8 +121,8 @@ Both use a read-only token, no secrets, actions pinned to a full SHA, and checks
 Locally:
 
 ```sh
-podman build -t localhost/chief-desk:test -f Containerfile .
-podman run --rm --network none localhost/chief-desk:test
+podman build -t localhost/chief-team:test -f Containerfile .
+podman run --rm --network none localhost/chief-team:test
 ```
 
 ## Credits

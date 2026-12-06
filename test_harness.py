@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Behaviour checks for the Chief desk. No model calls. Exit 1 if any check fails.
+"""Behaviour checks for the Chief team. No model calls. Exit 1 if any check fails.
 
 Runs the Grok workflow against a scripted host, the artifact checker against a
 worked example and deliberate mutations, the worktree and security scripts in
@@ -378,7 +378,7 @@ def write_run(root: Path, phase: str, quiet_s: int, status: str = "active") -> P
     events.write_text("{}\n", encoding="utf-8")
     stamp = time.time() - quiet_s
     os.utime(events, (stamp, stamp))
-    state = {"state": {"name": "desk-test", "status": status, "current_phase": phase,
+    state = {"state": {"name": "team-test", "status": status, "current_phase": phase,
                        "agents": [{"state": "running", "label": "engineer:chief/c0", "agent_id": "agent-1"}]}}
     state_path.write_text(json.dumps(state), encoding="utf-8")
     return state_path
@@ -462,7 +462,7 @@ def check_ci() -> None:
         skip("actionlint", "REQUIRE_ACTIONLINT")
     cf = (ROOT / "Containerfile").read_text() if (ROOT / "Containerfile").is_file() else ""
     check("Containerfile runs the harness as a non-root user",
-          "USER desk" in cf and 'CMD ["python3", "test_harness.py"]' in cf)
+          "USER runner" in cf and 'CMD ["python3", "test_harness.py"]' in cf)
     check("Containerfile verifies the gitleaks download", "sha256sum -c" in cf)
 
 

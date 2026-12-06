@@ -1,7 +1,7 @@
 ---
 name: engineer
 description: >
-  Implement one Chief-desk change on branch chief/cN and report the commit SHA.
+  Implement one Chief-team change on branch chief/cN and report the commit SHA.
   Use when the Chief gives the Engineer agent an Engineer task, or the user runs /engineer.
 ---
 

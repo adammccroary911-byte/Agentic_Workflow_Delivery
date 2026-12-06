@@ -1,8 +1,8 @@
 ---
 name: chief
 description: >
-  Run the Chief delivery desk for a coding goal. Agents are BA, Architect,
-  Engineer, QA, and Security. Use when the user runs /chief, says "chief desk",
+  Run the Chief team for a coding goal. The team is BA, Architect,
+  Engineer, QA, and Security. Use when the user runs /chief, says "chief team",
   or asks to deliver a goal through BA, Engineer, QA, and Security.
 ---
 
@@ -45,4 +45,4 @@ You direct every handoff. Before an agent starts, give it a short order: its rol
 8. Rework. If either verdict fails, run the Engineer once more on that branch. A new SHA is required. Then run QA and Security again on the new SHA. Do not rework a second time. Escalate instead.
 9. Release. Show the user the signed branches and SHAs. Merge only the ones they approve, in dependency order, with WT `merge cN SHA`. It checks `git rev-parse` and uses `git merge --no-ff`. Then run the project check once on the merged HEAD. Do not push.
 10. Write `.chief/release-notes.md` and `.chief/report.md` from their templates. CHECK `release` must pass. Run WT `prune` to remove merged worktrees.
-11. Learn. Add at most five lines to `brain/desk.md` in the project: what made an agent stall, retry, or need a correction, and the fix. If a lesson can be a check, a test, or a template field instead, propose that change and do not write the line. Keep the file under 40 lines. Agents get it by path only when it bears on their order.
+11. Learn. Add at most five lines to `brain/team.md` in the project: what made an agent stall, retry, or need a correction, and the fix. If a lesson can be a check, a test, or a template field instead, propose that change and do not write the line. Keep the file under 40 lines. Agents get it by path only when it bears on their order.
