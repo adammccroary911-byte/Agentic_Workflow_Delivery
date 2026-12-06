@@ -343,7 +343,7 @@ for c in raw_changes {
             }
             work.push(#{
                 slot: seen,
-                branch: "chief/c" + seen.to_string(),
+                branch: "chief/change" + seen.to_string(),
                 title: c.title,
                 detail: c.detail,
                 crosses_boundary: c.crosses_boundary == true,
@@ -481,7 +481,7 @@ while wave < 4 {
                     build_prompt += "sha must be the full git rev-parse HEAD of that branch after the commit. ";
                     build_prompt += "evidence must include the commit command's result and the check you ran. ";
                     build_prompt += "If you cannot commit, return an empty sha and say why in evidence. ";
-                    build_prompt += "Also write .chief/c" + w.slot.to_string() + "/handoff.md with that sha and the check result.";
+                    build_prompt += "Also write .chief/change" + w.slot.to_string() + "/handoff.md with that sha and the check result.";
                     build_jobs.push(#{
                         prompt: build_prompt,
                         label: "engineer:" + w.branch,
@@ -567,7 +567,7 @@ while round < 2 {
             qa_prompt += "passed is true only when every acceptance check you could run passed on that sha. ";
             qa_prompt += "sha must echo the commit you actually ran. evidence must include that sha, the command, and the result. ";
             qa_prompt += "A missing check, a failed command, or a different sha is passed false. ";
-            qa_prompt += "Also write .chief/c" + w.slot.to_string() + "/qa.md with the same sha, command, and result.";
+            qa_prompt += "Also write .chief/change" + w.slot.to_string() + "/qa.md with the same sha, command, and result.";
             verify_jobs.push(#{
                 prompt: qa_prompt,
                 label: "qa:" + w.branch,
@@ -588,7 +588,7 @@ while round < 2 {
             sec_prompt += "passed is true only when gitleaks passed and you found no issue of that kind on this diff. ";
             sec_prompt += "sha must echo the commit you reviewed. evidence must quote that sha and the diff command. ";
             sec_prompt += "If the sha is missing from the repo, passed is false. ";
-            sec_prompt += "Also write .chief/c" + w.slot.to_string() + "/security.md with the same sha and diff command.";
+            sec_prompt += "Also write .chief/change" + w.slot.to_string() + "/security.md with the same sha and diff command.";
             verify_jobs.push(#{
                 prompt: sec_prompt,
                 label: "security:" + w.branch,
@@ -649,7 +649,7 @@ while round < 2 {
                 rework_prompt += "Check out " + w.branch + ", fix the finding, commit again. Do not merge. Do not push. ";
                 rework_prompt += "sha is the new full rev-parse HEAD. evidence includes the new check result. ";
                 rework_prompt += "A new commit is required. Returning the previous sha leaves the change unsigned. ";
-                rework_prompt += "Rewrite .chief/c" + w.slot.to_string() + "/handoff.md with the new sha.";
+                rework_prompt += "Rewrite .chief/change" + w.slot.to_string() + "/handoff.md with the new sha.";
                 rework_jobs.push(#{
                     prompt: rework_prompt,
                     label: "engineer:rework:" + w.branch,

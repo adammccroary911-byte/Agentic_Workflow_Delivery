@@ -3,7 +3,7 @@
 //! Usage: rhai-smoke SCENARIO PATH/TO/chief.rhai
 //! Scenarios:
 //!   canned          the stub host: one change, signed, not merged
-//!   live            two changes, c1 depends on c0, both merged after three stops
+//!   live            two changes, change1 depends on change0, both merged after three stops
 //!   gitleaks-missing Security never reports gitleaks: pass, so nothing releases
 //!   parse           compile only
 //! Exit 0 when the run ends the way the scenario expects.
@@ -69,7 +69,7 @@ fn respond(host: &mut Host, scenario: &str, prompt: &str, label: &str) -> Dynami
         );
     }
     if label == "chief" {
-        let c0 = map(&[
+        let change0 = map(&[
             ("title", Dynamic::from("Health route".to_string())),
             ("detail", Dynamic::from("Add GET /health.".to_string())),
             ("crosses_boundary", Dynamic::from(false)),
@@ -77,7 +77,7 @@ fn respond(host: &mut Host, scenario: &str, prompt: &str, label: &str) -> Dynami
             ("files", strings(&["app.py", "test_app.py"])),
             ("depends_on", Dynamic::from_array(Array::new())),
         ]);
-        let c1 = map(&[
+        let change1 = map(&[
             ("title", Dynamic::from("Start script probes health".to_string())),
             ("detail", Dynamic::from("start.sh waits for /health.".to_string())),
             ("crosses_boundary", Dynamic::from(true)),
@@ -85,7 +85,7 @@ fn respond(host: &mut Host, scenario: &str, prompt: &str, label: &str) -> Dynami
             ("files", strings(&["start.sh"])),
             ("depends_on", Dynamic::from_array(vec![Dynamic::from(0_i64)])),
         ]);
-        return result(map(&[("changes", Dynamic::from_array(vec![c0, c1]))]), &id);
+        return result(map(&[("changes", Dynamic::from_array(vec![change0, change1]))]), &id);
     }
     if label.starts_with("architect:") {
         return result(map(&[("shape", Dynamic::from("start.sh calls curl /health".to_string()))]), &id);
@@ -235,11 +235,11 @@ fn main() {
             need(status == "released", &format!("live run ends released, got {} ({})", status, summary));
             need(host.gates.len() == 3, &format!("three stops, got {}", host.gates.len()));
             need(host.gates.first().map_or(false, |g| g.contains("Probe calls /health")), "proposal uses the BA diagram");
-            let c0 = host.labels.iter().position(|l| l == "engineer:chief/c0");
-            let c1 = host.labels.iter().position(|l| l == "engineer:chief/c1");
-            need(c0.is_some() && c1.is_some() && c0 < c1, "c1 builds after c0");
-            need(host.logs.iter().any(|l| l.contains("wave 2")), "c1 builds in wave 2");
-            need(host.labels.iter().any(|l| l == "architect:chief/c1"), "boundary change gets an Architect");
+            let change0 = host.labels.iter().position(|l| l == "engineer:chief/change0");
+            let change1 = host.labels.iter().position(|l| l == "engineer:chief/change1");
+            need(change0.is_some() && change1.is_some() && change0 < change1, "change1 builds after change0");
+            need(host.logs.iter().any(|l| l.contains("wave 2")), "change1 builds in wave 2");
+            need(host.labels.iter().any(|l| l == "architect:chief/change1"), "boundary change gets an Architect");
             need(host.labels.iter().any(|l| l == "qa:integration"), "merged HEAD gets one integration check");
             need(summary.starts_with("2 merged"), &format!("both changes merge, got {}", summary));
         }

@@ -156,23 +156,23 @@ def checker(directory: Path, *args: str):
 
 MUTATIONS = [
     # (name, file, old, new, expected fail text)
-    ("qa sha differs", "c0/qa.md", "sha: a0c1", "sha: ffff", "qa.md: sha differs"),
-    ("qa misses an AC row", "c0/qa.md", "| AC-3 | tests/test_api.py::test_letter_rejected | pass |\n", "", "AC-3 has no test row"),
-    ("qa pass with a failed row", "c0/qa.md", "test_win | pass", "test_win | fail", "verdict pass but AC-2"),
-    ("security pass without gitleaks", "c1/security.md", "gitleaks: pass", "gitleaks: missing", "needs gitleaks: pass"),
+    ("qa sha differs", "change0/qa.md", "sha: a0c1", "sha: ffff", "qa.md: sha differs"),
+    ("qa misses an AC row", "change0/qa.md", "| AC-3 | tests/test_api.py::test_letter_rejected | pass |\n", "", "AC-3 has no test row"),
+    ("qa pass with a failed row", "change0/qa.md", "test_win | pass", "test_win | fail", "verdict pass but AC-2"),
+    ("security pass without gitleaks", "change1/security.md", "gitleaks: pass", "gitleaks: missing", "needs gitleaks: pass"),
     ("brief is happy path only", "brief.md", ["[error]", "[persist]", "[run]"], "[happy]", "every check is happy path"),
     ("acceptance line has no arrow", "brief.md", "-> status won", "status won", "acceptance line not"),
-    ("file shared without depends_on", "plan.md", "| c1 | Containerfile | engineer | Containerfile, .dockerignore | c0 |",
-     "| c1 | Containerfile | engineer | Containerfile, app.py | - |", "app.py is in c0 and c1"),
-    ("dependency cycle", "plan.md", "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_api.py | - |",
-     "| c0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_api.py | c2 |", "cycle"),
+    ("file shared without depends_on", "plan.md", "| change1 | Containerfile | engineer | Containerfile, .dockerignore | change0 |",
+     "| change1 | Containerfile | engineer | Containerfile, app.py | - |", "app.py is in change0 and change1"),
+    ("dependency cycle", "plan.md", "| change0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_api.py | - |",
+     "| change0 | Game, store, page, and tests | engineer | game.py, store.py, app.py, static/index.html, requirements.txt, start_game.sh, tests/test_game.py, tests/test_api.py | change2 |", "cycle"),
     ("AC not covered by a package", "plan.md", "| AC-6 |", "| AC-1 |", "not covered: AC-6"),
-    ("handoff edits outside its package", "c1/handoff.md", "files: Containerfile, .dockerignore", "files: Containerfile, app.py", "outside the package"),
-    ("short sha in handoff", "c2/handoff.md", "sha: c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1", "sha: c2e3f4a", "not a full 40-char sha"),
-    ("self verify failed", "c0/handoff.md", "self_verify: pass", "self_verify: fail", "self_verify is not pass"),
-    ("placeholder left", "c0/pr.md", "low: new project, no callers.", "TODO", "placeholder TODO"),
-    ("release notes miss a sha", "release-notes.md", "(chief/c1 at b1d2e3f)", "(chief/c1)", "no mention of c1"),
-    ("ADR without a decision", "c0/shape.md", "`game.judge` takes a Game and the raw text and returns a verdict. It never saves. `app.py` saves only on Accepted, through `store.GameStore.put_game` and `put_guess`.\n", "", "section decision is empty"),
+    ("handoff edits outside its package", "change1/handoff.md", "files: Containerfile, .dockerignore", "files: Containerfile, app.py", "outside the package"),
+    ("short sha in handoff", "change2/handoff.md", "sha: c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1", "sha: c2e3f4a", "not a full 40-char sha"),
+    ("self verify failed", "change0/handoff.md", "self_verify: pass", "self_verify: fail", "self_verify is not pass"),
+    ("placeholder left", "change0/pr.md", "low: new project, no callers.", "TODO", "placeholder TODO"),
+    ("release notes miss a sha", "release-notes.md", "(chief/change1 at b1d2e3f)", "(chief/change1)", "no mention of change1"),
+    ("ADR without a decision", "change0/shape.md", "`game.judge` takes a Game and the raw text and returns a verdict. It never saves. `app.py` saves only on Accepted, through `store.GameStore.put_game` and `put_guess`.\n", "", "section decision is empty"),
 ]
 
 
@@ -222,32 +222,32 @@ def wt(repo: Path, *args: str):
 def check_worktree() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         repo = new_repo(tmp)
-        out = wt(repo, "add", "c0")
-        check("worktree add creates chief/c0", out.returncode == 0 and (repo / ".worktrees" / "c0").is_dir(), out.stderr)
+        out = wt(repo, "add", "change0")
+        check("worktree add creates chief/change0", out.returncode == 0 and (repo / ".worktrees" / "change0").is_dir(), out.stderr)
         check("worktree folder is ignored, not committed", git(repo, "status", "--porcelain").stdout.strip() == "")
-        (repo / ".worktrees" / "c0" / "b.txt").write_text("two\n")
-        git(repo / ".worktrees" / "c0", "add", ".")
-        git(repo / ".worktrees" / "c0", "commit", "-qm", "c0")
-        signed = git(repo, "rev-parse", "chief/c0").stdout.strip()
+        (repo / ".worktrees" / "change0" / "b.txt").write_text("two\n")
+        git(repo / ".worktrees" / "change0", "add", ".")
+        git(repo / ".worktrees" / "change0", "commit", "-qm", "change0")
+        signed = git(repo, "rev-parse", "chief/change0").stdout.strip()
         trunk = git(repo, "rev-parse", "HEAD").stdout.strip()
-        out = wt(repo, "merge", "c0", trunk)
+        out = wt(repo, "merge", "change0", trunk)
         check("merge refuses a sha that was not signed", out.returncode != 0
               and git(repo, "rev-parse", "HEAD").stdout.strip() == trunk, out.stderr)
-        out = wt(repo, "merge", "c0", signed)
+        out = wt(repo, "merge", "change0", signed)
         parents = git(repo, "rev-list", "--parents", "-n1", "HEAD").stdout.split()
         check("merge uses --no-ff on the signed sha", out.returncode == 0 and len(parents) == 3 and signed in parents, out.stderr)
         out = wt(repo, "prune")
         check("prune removes a merged worktree and keeps the branch",
-              not (repo / ".worktrees" / "c0").exists() and git(repo, "rev-parse", "-q", "--verify", "chief/c0").returncode == 0,
+              not (repo / ".worktrees" / "change0").exists() and git(repo, "rev-parse", "-q", "--verify", "chief/change0").returncode == 0,
               out.stdout + out.stderr)
         # conflict: two packages edit the same line
-        wt(repo, "add", "c1")
-        (repo / ".worktrees" / "c1" / "a.txt").write_text("c1\n")
-        git(repo / ".worktrees" / "c1", "commit", "-qam", "c1")
+        wt(repo, "add", "change1")
+        (repo / ".worktrees" / "change1" / "a.txt").write_text("change1\n")
+        git(repo / ".worktrees" / "change1", "commit", "-qam", "change1")
         (repo / "a.txt").write_text("trunk\n")
         git(repo, "commit", "-qam", "trunk edit")
         before = git(repo, "rev-parse", "HEAD").stdout.strip()
-        out = wt(repo, "merge", "c1", git(repo, "rev-parse", "chief/c1").stdout.strip())
+        out = wt(repo, "merge", "change1", git(repo, "rev-parse", "chief/change1").stdout.strip())
         check("conflicting merge aborts and leaves trunk unchanged",
               out.returncode != 0 and "conflict" in out.stderr
               and git(repo, "rev-parse", "HEAD").stdout.strip() == before
@@ -257,21 +257,21 @@ def check_worktree() -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         repo = new_repo(tmp)
-        wt(repo, "add", "c0")
-        (repo / ".worktrees" / "c0" / "b.txt").write_text("two\n")
-        git(repo / ".worktrees" / "c0", "add", ".")
-        git(repo / ".worktrees" / "c0", "commit", "-qm", "c0")
-        signed = git(repo, "rev-parse", "refs/heads/chief/c0").stdout.strip()
+        wt(repo, "add", "change0")
+        (repo / ".worktrees" / "change0" / "b.txt").write_text("two\n")
+        git(repo / ".worktrees" / "change0", "add", ".")
+        git(repo / ".worktrees" / "change0", "commit", "-qm", "change0")
+        signed = git(repo, "rev-parse", "refs/heads/chief/change0").stdout.strip()
         trunk = git(repo, "rev-parse", "HEAD").stdout.strip()
-        out = wt(repo, "merge", "c0", "chief/c0")
+        out = wt(repo, "merge", "change0", "chief/change0")
         check("merge rejects a branch name as the sha",
               out.returncode != 0 and git(repo, "rev-parse", "HEAD").stdout.strip() == trunk, out.stderr)
         (repo / "evil.txt").write_text("tag\n")
         git(repo, "add", "evil.txt")
         git(repo, "commit", "-qm", "tag target")
         tag_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
-        git(repo, "tag", "chief/c0")
-        out = wt(repo, "merge", "c0", signed)
+        git(repo, "tag", "chief/change0")
+        out = wt(repo, "merge", "change0", signed)
         parents = git(repo, "rev-list", "--parents", "-n1", "HEAD").stdout.split()
         check("merge uses the signed commit when a same-named tag exists",
               out.returncode == 0 and len(parents) == 3 and signed in parents and tag_sha in parents,
@@ -379,7 +379,7 @@ def write_run(root: Path, phase: str, quiet_s: int, status: str = "active") -> P
     stamp = time.time() - quiet_s
     os.utime(events, (stamp, stamp))
     state = {"state": {"name": "team-test", "status": status, "current_phase": phase,
-                       "agents": [{"state": "running", "label": "engineer:chief/c0", "agent_id": "agent-1"}]}}
+                       "agents": [{"state": "running", "label": "engineer:chief/change0", "agent_id": "agent-1"}]}}
     state_path.write_text(json.dumps(state), encoding="utf-8")
     return state_path
 

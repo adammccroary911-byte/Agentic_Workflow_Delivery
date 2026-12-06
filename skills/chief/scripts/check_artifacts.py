@@ -3,7 +3,7 @@
 
 Usage: check_artifacts.py [--dir .chief] STAGE [CHANGE]
 STAGE is intake, brief, plan, shape, build, verify, release, or all.
-CHANGE is c0, c1, ... and is needed for shape, build, and verify.
+CHANGE is change0, change1, ... and is needed for shape, build, and verify.
 Prints "ok STAGE" and exits 0, or prints one "fail ..." line per problem
 and exits 1. Exit 2 is a usage error.
 """
@@ -106,7 +106,7 @@ def plan(r: Report, d: Path) -> dict[str, dict]:
     pkgs: dict[str, dict] = {}
     for line in s.get("packages", "").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) != 7 or not re.match(r"^c\d+$", cells[0]):
+        if len(cells) != 7 or not re.match(r"^change\d+$", cells[0]):
             continue
         pid, title, owner, files, deps, boundary, acs = cells
         pkgs[pid] = {
@@ -256,7 +256,7 @@ def main(argv: list[str]) -> int:
     stage = argv[0]
     cid = argv[1] if len(argv) > 1 else None
     if stage in ("shape", "build", "verify") and cid is None:
-        print("usage: " + stage + " needs a change id such as c0")
+        print("usage: " + stage + " needs a change id such as change0")
         return 2
     fails = run(stage, cid, d)
     for line in fails:

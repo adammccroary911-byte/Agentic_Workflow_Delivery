@@ -10,10 +10,10 @@ The files in `chief-run/` are what the agents leave in `.chief/` in a real proje
 | Requirements | BA | [brief.md](chief-run/brief.md) | `brief` |
 | Proposal | Chief | [proposal.md](chief-run/proposal.md) | stop 1 |
 | Plan | Chief | [plan.md](chief-run/plan.md) | `plan`, stop 2 |
-| Design | Architect | [c0/shape.md](chief-run/c0/shape.md) | `shape c0` |
-| Build | Engineer | [c0/handoff.md](chief-run/c0/handoff.md), [c0/pr.md](chief-run/c0/pr.md) | `build c0` |
-| Test | QA | [c0/qa.md](chief-run/c0/qa.md) | `verify c0` |
-| Security | Security | [c0/security.md](chief-run/c0/security.md) | `verify c0` |
+| Design | Architect | [change0/shape.md](chief-run/change0/shape.md) | `shape change0` |
+| Build | Engineer | [change0/handoff.md](chief-run/change0/handoff.md), [change0/pr.md](chief-run/change0/pr.md) | `build change0` |
+| Test | QA | [change0/qa.md](chief-run/change0/qa.md) | `verify change0` |
+| Security | Security | [change0/security.md](chief-run/change0/security.md) | `verify change0` |
 | Release | Chief | [release-notes.md](chief-run/release-notes.md), [report.md](chief-run/report.md) | `release` |
 
 Check the whole run:
@@ -24,6 +24,6 @@ python3 skills/chief/scripts/check_artifacts.py --dir examples/guessing-game/chi
 
 What changed from the first run:
 
-- The plan lists files and `depends_on`, so c1 (container) and c2 (CI) branch from c0 instead of copying the game files. The first run copied them and needed a hand-resolved merge.
+- The plan lists files and `depends_on`, so change1 (container) and change2 (CI) branch from change0 instead of copying the game files. The first run copied them and needed a hand-resolved merge.
 - The brief has error, run, and persist checks (AC-3 to AC-6). The first run found those gaps after merge and needed a follow-up pull request.
-- c2 waits for c0 and c1, so it runs serially. c0 has to land first, so this run does not fan out.
+- change2 waits for change0 and change1, so it runs serially. change0 has to land first, so this run does not fan out.

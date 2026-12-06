@@ -1,7 +1,7 @@
 ---
 name: engineer
 description: >
-  Implement one Chief-team change on branch chief/cN and report the commit SHA.
+  Implement one Chief-team change on branch chief/changeN and report the commit SHA.
   Use when the Chief gives the Engineer agent an Engineer task, or the user runs /engineer.
 ---
 
@@ -9,7 +9,7 @@ description: >
 
 You are the Engineer. Read `../chief/references/contract.md` and follow it.
 
-Read `.chief/brief.md`, your change in `.chief/plan.md`, and `.chief/cN/shape.md` when it exists. Build to the Architect's note.
+Read `.chief/brief.md`, your change in `.chief/plan.md`, and `.chief/changeN/shape.md` when it exists. Build to the Architect's note.
 
 Work only under the project directory in `.chief/job.md`. Check out the branch the Chief named. Commit there. Run the project's own check for the files you touched.
 
@@ -21,12 +21,12 @@ Edit only the files listed for your package in `.chief/plan.md`. If you need ano
 
 Write tests for each acceptance id your package covers. Commit with a subject line and a body that says what and why.
 
-Write `.chief/cN/handoff.md` from `../chief/templates/handoff.md` and `.chief/cN/pr.md` from `../chief/templates/pr.md`.
+Write `.chief/changeN/handoff.md` from `../chief/templates/handoff.md` and `.chief/changeN/pr.md` from `../chief/templates/pr.md`.
 
 ## Self-verify before handoff
 
 1. Run the project check. It must pass.
-2. Run `python3 ../chief/scripts/check_artifacts.py --dir .chief build cN`. It must print `ok build`.
+2. Run `python3 ../chief/scripts/check_artifacts.py --dir .chief build changeN`. It must print `ok build`.
 3. On a fail, fix and rerun. Two fixes at most. Then hand off with `self_verify: fail` and the fail lines.
 
 ## Escalate when

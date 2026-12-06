@@ -11,7 +11,7 @@ date: <YYYY-MM-DD>
 
 ## Changes
 
-- <change title> (chief/<cN> at <short sha>)
+- <change title> (chief/<changeN> at <short sha>)
 
 ## Checks
 

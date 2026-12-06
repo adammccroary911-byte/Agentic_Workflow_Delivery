@@ -1,6 +1,6 @@
 # Stages
 
-One owner per stage. Each stage ends when its artifact passes the checker. The checker is `scripts/check_artifacts.py` beside the Chief skill. Run it as `python3 CHECK --dir .chief STAGE [cN]`. Templates are in `templates/` beside the Chief skill.
+One owner per stage. Each stage ends when its artifact passes the checker. The checker is `scripts/check_artifacts.py` beside the Chief skill. Run it as `python3 CHECK --dir .chief STAGE [changeN]`. Templates are in `templates/` beside the Chief skill.
 
 | Stage | Owner | Reads | Writes | Exit check |
 |---|---|---|---|---|
@@ -8,11 +8,11 @@ One owner per stage. Each stage ends when its artifact passes the checker. The c
 | Requirements | BA | `job.md`, project | `brief.md` | `brief` |
 | Proposal | Chief | `brief.md` | `proposal.md` | stop 1, user approves |
 | Plan | Chief | `brief.md`, project | `plan.md` | `plan`, then stop 2 |
-| Design | Architect | `plan.md` row, code it touches | `cN/shape.md` (ADR) | `shape cN` |
-| Build | Engineer | `brief.md`, `plan.md` row, `cN/shape.md` | commit on `chief/cN`, `cN/handoff.md`, `cN/pr.md` | `build cN` |
-| Test | QA | `brief.md` ACs for cN, `cN/handoff.md` | `cN/qa.md` | `verify cN` |
-| Security | Security | `cN/handoff.md`, the diff | `cN/security.md` | `verify cN` |
-| Release | Chief | all `cN/` files | merge after stop 3, `release-notes.md`, `report.md` | `release` |
+| Design | Architect | `plan.md` row, code it touches | `changeN/shape.md` (ADR) | `shape changeN` |
+| Build | Engineer | `brief.md`, `plan.md` row, `changeN/shape.md` | commit on `chief/changeN`, `changeN/handoff.md`, `changeN/pr.md` | `build changeN` |
+| Test | QA | `brief.md` ACs for changeN, `changeN/handoff.md` | `changeN/qa.md` | `verify changeN` |
+| Security | Security | `changeN/handoff.md`, the diff | `changeN/security.md` | `verify changeN` |
+| Release | Chief | all `changeN/` files | merge after stop 3, `release-notes.md`, `report.md` | `release` |
 
 ## Exit criteria the checker enforces
 
@@ -20,7 +20,7 @@ One owner per stage. Each stage ends when its artifact passes the checker. The c
 - `brief.md`: every acceptance line is `- AC-n [kind] action -> result`. Kinds are happy, edge, error, run, persist, security. At least one is not happy.
 - `plan.md`: 1 to 4 packages, owner engineer, files listed, every AC covered, no file in two packages unless one depends on the other, no dependency cycle, `fan_out` and `reason` set.
 - `shape.md`: owner module, caller, callee, context, decision, consequences.
-- `handoff.md`: full 40-char sha, branch `chief/cN`, `result: pass`, `self_verify: pass`, files inside the package. `pr.md` carries the same sha.
+- `handoff.md`: full 40-char sha, branch `chief/changeN`, `result: pass`, `self_verify: pass`, files inside the package. `pr.md` carries the same sha.
 - `qa.md`: same sha, one row per AC of the package, a pass verdict only if every row passed.
 - `security.md`: same sha, a pass verdict only with `gitleaks: pass`.
 - `release-notes.md`: names each released short sha.
@@ -53,6 +53,6 @@ Do not escalate for style choices, test names, or anything the brief and plan al
 
 The Chief prints one line when an order starts and when it ends:
 
-`[chief] stage=Build pkg=c1 owner=engineer state=done secs=312 tokens=41k next=verify`
+`[chief] stage=Build pkg=change1 owner=engineer state=done secs=312 tokens=41k next=verify`
 
 States are start, done, fail, stall, escalate.

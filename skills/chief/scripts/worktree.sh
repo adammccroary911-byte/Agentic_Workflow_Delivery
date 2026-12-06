@@ -2,8 +2,8 @@
 # One git worktree per Chief package, and the signed merge.
 # Adapted from the worktree mechanics in poteto/noodle (MIT). See NOTICE.
 #
-#   worktree.sh add cN [BASE]   create .worktrees/cN on branch chief/cN from BASE (default HEAD)
-#   worktree.sh merge cN SHA    merge chief/cN with --no-ff only if it is at SHA; abort on conflict
+#   worktree.sh add changeN [BASE]   create .worktrees/changeN on branch chief/changeN from BASE (default HEAD)
+#   worktree.sh merge changeN SHA    merge chief/changeN with --no-ff only if it is at SHA; abort on conflict
 #   worktree.sh list            one line per package: name, sha, merged or open, clean or dirty
 #   worktree.sh prune           remove worktrees whose branch is merged and clean
 #
@@ -16,11 +16,11 @@ cd "$ROOT"
 DIR=.worktrees
 EXCLUDE=$(git rev-parse --git-path info/exclude)
 
-valid() { echo "$1" | grep -Eq '^c[0-9]+$' || die "package id must look like c0"; }
+valid() { echo "$1" | grep -Eq '^change[0-9]+$' || die "package id must look like change0"; }
 
 case ${1:-} in
   add)
-    [ $# -ge 2 ] || die "usage: add cN [BASE]"
+    [ $# -ge 2 ] || die "usage: add changeN [BASE]"
     valid "$2"
     BASE=${3:-HEAD}
     mkdir -p "$(dirname "$EXCLUDE")"
@@ -37,7 +37,7 @@ case ${1:-} in
     echo "added $DIR/$2 chief/$2 from $(git rev-parse --short "$BASE")"
     ;;
   merge)
-    [ $# -eq 3 ] || die "usage: merge cN SHA"
+    [ $# -eq 3 ] || die "usage: merge changeN SHA"
     valid "$2"
     echo "$3" | grep -Eq '^[0-9a-f]{40}$' || die "sha must be a full 40-character commit"
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "trunk checkout has uncommitted changes"

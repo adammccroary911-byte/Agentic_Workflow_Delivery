@@ -1,8 +1,8 @@
 ---
-change: c0
+change: change0
 verdict: pass
 sha: a0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9
-command: git worktree add /tmp/qa-c0 a0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9 && cd /tmp/qa-c0 && python -m pytest -q
+command: git worktree add /tmp/qa-change0 a0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9 && cd /tmp/qa-change0 && python -m pytest -q
 ---
 
 # Test plan and result
